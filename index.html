@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>碎拍弹球 · Beat Burst</title>
-<meta name="description" content="左右滑动接球，击碎同色方块。接住金色技能，挑战 40 秒最高分！">
+<meta name="description" content="左右滑动接球，击碎同色方块。接住金色技能让球分裂，保住最后一颗球，一直闯关！">
 <meta name="theme-color" content="#121033">
 <style>
 *{box-sizing:border-box}
@@ -168,11 +168,14 @@ const skills = [
   {need:150,balls:60, speed:780, label:'超级分裂'}
 ]
 const maxLevel=skills.length-1
+const refillAt=20
+const clearDelay=.82
 const clamp = (x,a,b)=>Math.min(b,Math.max(a,x))
 const column = x=>clamp(Math.floor((x-LEFT)/CELL),0,COLS-1)
 const cx = i=>LEFT+CELL*(i%COLS+.5)
 const mix = (a,b,t)=>a+(b-a)*t
 const tick = 1/180
+const radiusFor=phase=>phase===0?3.05:phase<3?2.72:2.25
 function direct(b, angle) { b.dx=Math.sin(angle); b.dy=-Math.cos(angle) }
 function ball(x,y,angle,color,changeAt) {
   const b={x,y,color,changeAt,dx:0,dy:0,charge:0,pierce:0,channel:false,inside:false,trail:[]}
@@ -275,7 +278,9 @@ class Round {
     this.rate+=1/.62
     if(!this.drop && ++this.sinceDrop>=this.need){
       const level=Math.min(this.phase+1,maxLevel)
-      const bonus=this.phase===maxLevel
+      // Lost balls can only be replaced by catching a split. At full power
+      // alternate back to that pickup when the live volley has thinned out.
+      const bonus=this.phase===maxLevel && this.balls.length>refillAt
       const amount=skills[level].balls-this.balls.length
       this.drop={x:cx(i),y:this.cy(i),age:0,level,bonus,amount,color,
         vy:(this.floor-20-this.cy(i))/(this.phase===0?2.8:this.phase<3?1.6:1.3)}
@@ -286,7 +291,7 @@ class Round {
       this.wavesCleared++
       this.score+=1500
       this.ring(200,160,4,265)
-      this.pendingWave=this.time+.38
+      this.pendingWave=this.time+clearDelay
       this.flash=.12
     }
     return true
@@ -346,15 +351,19 @@ class Round {
     this.pendingWave=0
     this.tiles=pattern(++this.wave,this.rows)
     this.left=this.total
+    const count=this.balls.length
     this.balls.forEach((b,i)=>{
       b.channel=false
       b.inside=false
-      b.x=LEFT+10+((i*107+70)%347)
-      b.y=this.height+16+(i*47)%(this.floor-this.height-38)
-      direct(b,Math.sin(i*9.4+.4*i)*1.02)
-      if(i===0 && this.phase>0){ b.x=MID;direct(b,0) }
+      b.pierce=0
+      b.charge=0
+      b.x=this.paddle
+      b.y=this.floor-19
+      direct(b,count===1?.34:-1.12+2.24*i/(count-1))
       b.trail=[]
     })
+    this.padGlow=1
+    this.banner={at:this.time,label:'第 '+(this.wave+1)+' 关'}
   }
   collide(b,r) {
     const c0=column(b.x-r), c1=column(b.x+r)
@@ -408,7 +417,7 @@ class Round {
   }
   moveBall(b) {
     if(this.time>=b.changeAt) this.recolor(b)
-    const r=this.phase===0?3.05:this.phase<3?2.72:2.25
+    const r=radiusFor(this.phase)
     const speed=this.phase===0 && this.hits===0 ? 315 : skills[this.phase].speed
     const step=speed*tick*(b.charge>0?1.24:1)
     if(this.frames%4===0){
@@ -481,12 +490,21 @@ class Round {
   step() {
     this.frames++
     this.time=this.frames*tick
-    if(this.pendingWave && this.time>=this.pendingWave) this.nextWave()
     this.paddle=mix(this.paddle,this.target,.16)
+    if(this.pendingWave && this.time>=this.pendingWave) this.nextWave()
     let kept=0
     for(let i=0;i<this.balls.length;i++) {
       const b=this.balls[i]
-      if(this.moveBall(b)!==false) this.balls[kept++]=b
+      // Recall actual survivors to the paddle while the next wall loads.
+      // A ball that already missed the paddle must still fall out.
+      if(this.pendingWave && b.y<=this.floor-12-radiusFor(this.phase)) {
+        if(this.time>=b.changeAt) this.recolor(b)
+        const k=Math.min(1,3*tick/(this.pendingWave-this.time))
+        b.x=mix(b.x,this.paddle,k)
+        b.y=mix(b.y,this.floor-19,k)
+        b.trail=[]
+        this.balls[kept++]=b
+      } else if(this.moveBall(b)!==false) this.balls[kept++]=b
     }
     this.lost+=this.balls.length-kept
     this.balls.length=kept
@@ -496,6 +514,7 @@ class Round {
       this.hitQueue=0
       return
     }
+    if(this.phase===maxLevel && kept<=refillAt) this.need=Math.min(this.need,24)
     if(this.drop && !this.drop.bonus) this.drop.amount=skills[this.drop.level].balls-kept
     if(this.drop) this.moveDrop()
     this.rate*=Math.exp(-tick/.62)
@@ -512,7 +531,7 @@ class Round {
   }
   advance(dt) {
     this.elapsed+=dt
-    const goal=Math.min(40*180,Math.round(this.elapsed*180))
+    const goal=Math.round(this.elapsed*180)
     while(this.frames<goal && this.balls.length) this.step()
     this.flash=Math.max(0,this.flash-dt*.9)
     this.shake=Math.max(0,this.shake-dt*19)
@@ -859,7 +878,8 @@ function home(ctx,s) {
   sky(ctx,h,t,false)
   icon(ctx,'trophy',34,34,2.05)
   label(ctx,'最高分',58,23,12,lavender,'left')
-  digits(ctx,String(s.best).padStart(6,'0'),58,43,2.52,white)
+  const best=String(s.best).padStart(6,'0')
+  digits(ctx,best,58,43,Math.min(2.52,215/(6*best.length-1)),white)
   smallButton(ctx,'help',310,34)
   smallButton(ctx,s.muted?'quiet':'speaker',363,34)
   ctx.save()
@@ -886,12 +906,12 @@ function home(ctx,s) {
   const end=l.wallY+ROWS*CELL*l.wallScale
   idle(ctx,t,end+10,l.btnY-81)
   button(ctx,'开始游戏',200,l.btnY,250,t)
-  // Track name and round length stay visible before the player starts.
+  // Track name and game mode.
   const baseline=l.btnY+69
   icon(ctx,'music',115,baseline,1.45,'#6ffdea')
   label(ctx,'猫猫电波',135,baseline+1,14,white,'left')
   rect(ctx,207,baseline-1,3,3,'#9387cf')
-  label(ctx,'40 秒挑战',223,baseline+1,14,'#c3bbf2','left')
+  label(ctx,'无限闯关',223,baseline+1,14,'#c3bbf2','left')
 }
 function orb(ctx,b,r,color){
   const n=b.trail.length
@@ -967,7 +987,7 @@ function field(ctx,s){
   }
   const gap=h-r.height
   const centerY=r.height+gap*.42
-  if(r.combo>=10 && t-r.lastBreak<1.15 && (!r.banner||t-r.banner.at>=1)){
+  if(!r.pendingWave && r.combo>=10 && t-r.lastBreak<1.15 && (!r.banner||t-r.banner.at>=1)){
     ctx.globalAlpha=.48
     digits(ctx,r.combo,200,centerY-9,4.8,'#8676e2','center')
     label(ctx,'C O M B O',200,centerY+24,13,'#b1a1fd')
@@ -1000,7 +1020,15 @@ function field(ctx,s){
     ctx.globalAlpha=1
   }
   const a=r.banner
-  if(a && t-a.at<1 && !r.drop) {
+  if(r.pendingWave){
+    const y=r.height*.54
+    box(ctx,90,y-43,220,86,9,'#271955')
+    box(ctx,92,y-41,216,82,8,'#160f36')
+    sparkle(ctx,115,y-14,1.65,mint)
+    sparkle(ctx,285,y-14,1.65,mint)
+    label(ctx,'第 '+(r.wave+1)+' 关通过',200,y-14,23,gold,'center','900')
+    digits(ctx,'+1500',200,y+17,2.45,mint,'center')
+  } else if(a && t-a.at<1 && !r.drop) {
     const u=t-a.at
     ctx.save()
     ctx.translate(200,centerY-12*u)
@@ -1018,16 +1046,18 @@ function play(ctx,s){
   const r=s.round,h=s.h, t=r.time
   sky(ctx,h,t,true)
   field(ctx,s)
+  const score=String(r.score).padStart(6,'0'),stage=String(r.wave+1).padStart(2,'0')
   label(ctx,'得分',16,19,13,lavender,'left')
-  digits(ctx,String(r.score).padStart(6,'0'),16,46,3.57,white)
-  const seconds=String(Math.ceil(40-t)).padStart(2,'0')
-  label(ctx,'剩余时间',218,19,13,lavender)
-  digits(ctx,'00:'+seconds,218,46,3.1,t>35?'#ff799b':gold,'center')
+  digits(ctx,score,16,46,Math.min(3.05,109/(6*score.length-1)),white)
+  label(ctx,'当前关卡',161,19,13,lavender)
+  digits(ctx,stage,161,46,Math.min(3.25,58/(6*stage.length-1)),gold,'center')
+  label(ctx,'剩余方块',239,19,13,lavender)
+  digits(ctx,r.left,239,46,2.92,mint,'center')
   smallButton(ctx,s.muted?'quiet':'speaker',310,35)
   smallButton(ctx,'pause',363,35)
   const y=s.layout.boardY-20
   rect(ctx,14,y,372,4,'#373068')
-  rect(ctx,14,y,372*(1-t/40),4,mint)
+  rect(ctx,14,y,372*(1-r.left/r.total),4,mint)
   const base=s.layout.boardY+r.floor
   const by=base+(h-base)*.38
   const first=r.balls[0]
@@ -1047,8 +1077,8 @@ function play(ctx,s){
     rect(ctx,278,by+15,103,3,'#464174')
     if(k)rect(ctx,278,by+15,103*k,3,gold)
   }
-  const desc=r.drop?(r.drop.bonus?'接闪电，清除挡板上方的同色块':'接住金色技能，弹球分裂'):
-    r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase===5?'接闪电，清除挡板上方的同色块':'球会随机换色，撞到同色方块才能击碎'
+  const desc=r.pendingWave?'保留剩下的球，进入下一关':r.drop?(r.drop.bonus?'接闪电，清除挡板上方的同色块':'接住金色技能，弹球分裂'):
+    r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase===5?'保住弹球，清空方块就能过关':'球会随机换色，撞到同色方块才能击碎'
   label(ctx,desc,200,base+(h-base)*.77,14,r.drop?gold:lavender)
 }
 module.exports={dark,white,mint,lavender,gold,rect,box,icon,button,label,digits,smallButton,sparkle,sky,home,play}
@@ -1069,16 +1099,16 @@ function overlay(ctx,s) {
   box(ctx,29,y-210,342,422,16,'#8d72f2')
   box(ctx,32,y-207,336,416,14,'#211b4a')
   box(ctx,37,y-202,326,405,10,'#151230')
-  const title=help?'怎么玩':end?(!s.round.balls.length?'球全部漏掉了':s.record?'刷新纪录！':'本局成绩'):'已暂停'
+  const title=help?'怎么玩':end?'球全部漏掉了':'已暂停'
   label(ctx,title,200,y-160,30,gold,'center','900')
   art.sparkle(ctx,97,y-164,1.6,mint)
   art.sparkle(ctx,302,y-164,1.6,mint)
   if(help){
     const hints=[
-      ['左右滑动接球','漏接的球会消失，漏掉最后一颗就结束。'],
-      ['同色才能击碎','球会随机换色，碰到不同色只反弹。'],
-      ['接住金色技能','球分裂得越多，音乐越响亮。'],
-      ['满级后接闪电','清除挡板上方与闪电同色的方块。']
+      ['左右滑动接球','保住至少一颗球，漏掉最后一颗就结束。'],
+      ['同色才能击碎','球会随机换色，清空方块就能进入下一关。'],
+      ['接住金色技能','球会分裂，满级后也能靠它补球。'],
+      ['接住彩色闪电','清除挡板上方与闪电同色的方块。']
     ]
     hints.forEach(([head,text],i)=>{
       const yy=y-112+i*55
@@ -1090,17 +1120,18 @@ function overlay(ctx,s) {
     return
   }
   const r=s.round
-  digits(ctx,String(r.score).padStart(6,'0'),200,y-96,5.9,white,'center')
+  const score=String(r.score).padStart(6,'0')
+  digits(ctx,score,200,y-96,Math.min(5.9,300/(score.length*6-1)),white,'center')
   if(end){
-    const vals=[['击碎方块',r.broken],['接到技能',r.collected],['最高球数',r.peakBalls]]
+    const vals=[['已通关',r.wavesCleared],['击碎方块',r.broken],['最高球数',r.peakBalls]]
     vals.forEach(([key,value],i)=>{
       const x=105+95*i
       label(ctx,key,x,y-28,14,lavender)
-      digits(ctx,value,x,y+1,2.45,mint,'center')
+      digits(ctx,value,x,y+1,Math.min(2.45,88/(String(value).length*6-1)),mint,'center')
     })
   }else{
-    label(ctx,'左右滑动接球，漏接的球会消失',200,y-28,17,white)
-    label(ctx,'球会随机换色，撞到同色方块才能击碎',200,y+2,15,lavender)
+    label(ctx,'第 '+(r.wave+1)+' 关  ·  剩余 '+r.left+' 块',200,y-28,17,white)
+    label(ctx,'保住最后一颗球，清空方块继续闯关',200,y+2,15,lavender)
   }
   button(ctx,end?'再来一局':'继续游戏',200,y+76,238,s.clock)
   icon(ctx,'home',156,y+160,1.52,lavender)
@@ -1187,7 +1218,7 @@ module.exports=function createGame(opts) {
       const r=s.round
       r.advance(dt)
       audio.energy(r.energy)
-      if(!r.balls.length || r.time>=40){
+      if(!r.balls.length){
         s.mode='end'
         s.record=r.score>s.best
         s.best=Math.max(s.best,r.score)
@@ -1289,8 +1320,8 @@ let prefs={}
 try{prefs=JSON.parse(localStorage.getItem(keyName))||{}}catch(_){}
 function webMixer(){
   let ac,clips={},master,muted=!!prefs.muted,level=0,active=false,start=0,origin=0
-  let sources=[],notes=new Set(),ready=false
-  const tracks=['beat','veil']
+  let sources=[],notes=new Set(),ready=false,lastClock=-1
+  const tracks=['beat','veil'],loopSeconds=40
   function init(){
     if(ac){if(ac.state==='suspended')ac.resume();return}
     const AC=window.AudioContext||window.webkitAudioContext
@@ -1324,13 +1355,14 @@ function webMixer(){
     if(!ac)return
     silence()
     start=sec;origin=ac.currentTime
-    if(!ready||sec>=40)return
+    if(!ready)return
     const at=origin+.008
     const mix=gains()
     sources=tracks.map((name,i)=>{
       const node=ac.createBufferSource(),gain=ac.createGain()
       node.buffer=clips[name];node.connect(gain);gain.connect(master);gain.gain.value=mix[i]
-      node.start(at,sec)
+      node.loop=true;node.loopEnd=loopSeconds
+      node.start(at,sec%loopSeconds)
       return {node,gain}
     })
   }
@@ -1345,10 +1377,18 @@ function webMixer(){
     play(seconds){init();active=true;trigger(seconds)},
     pause(){active=false;silence()},
     stop(){active=false;level=0;silence()},
-    sync(t){if(ac && active && ready && Math.abs(ac.currentTime-origin+start-t)>.15) trigger(t)},
+    sync(t){
+      if(!ac || !active || !ready)return
+      // A device can interrupt the audio clock while frames still advance.
+      // Correct drift once sound resumes, without constantly restarting it.
+      const now=ac.currentTime
+      if(now===lastClock)return
+      lastClock=now
+      if(Math.abs(now-origin+start-t)>.15)trigger(t)
+    },
     mute(b){muted=b;if(master)master.gain.value=b?0:1},
     sfx(name){
-      if(!ac||!clips[name]||muted)return
+      if(!ac||!clips[name]||muted||notes.size>=12)return
       const n=ac.createBufferSource(),g=ac.createGain()
       n.buffer=clips[name];g.gain.value=name==='power'?.72:.48
       n.connect(g);g.connect(master)
