@@ -178,7 +178,7 @@ const tick = 1/180
 const radiusFor=phase=>phase===0?3.05:phase<3?2.72:2.25
 function direct(b, angle) { b.dx=Math.sin(angle); b.dy=-Math.cos(angle) }
 function ball(x,y,angle,color,changeAt) {
-  const b={x,y,color,changeAt,dx:0,dy:0,charge:0,pierce:0,channel:false,inside:false,trail:[]}
+  const b={x,y,color,changeAt,dx:0,dy:0,charge:0,pierce:0,channel:false,inside:false,exitAngle:null,trail:[]}
   direct(b,angle)
   return b
 }
@@ -355,6 +355,7 @@ class Round {
     this.balls.forEach((b,i)=>{
       b.channel=false
       b.inside=false
+      b.exitAngle=null
       b.pierce=0
       b.charge=0
       b.x=this.paddle
@@ -415,14 +416,39 @@ class Round {
     }
     return false
   }
+  // Only the final approach slows. Keep full speed in the brick field and
+  // leave a longer reaction window when there are few balls to choose from.
+  speedFor(b) {
+    const speed=this.phase===0 && this.hits===0 ? 315 : skills[this.phase].speed
+    const normal=speed*(b.charge>0?1.24:1)
+    if(!this.phase || b.dy<=0 || b.y<this.height+radiusFor(this.phase))return normal
+    return Math.min(normal,(this.floor-16-this.height)/(this.balls.length<=3?.53:.32))
+  }
+  landing(b) {
+    const r=radiusFor(this.phase)
+    const dy=this.floor-12-r-b.y
+    if(this.pendingWave || b.channel || b.dy<=0 || b.y<this.height+r || dy<0)return null
+    // Mirror the ray at the two side walls. This only draws a hint.
+    const span=RIGHT-LEFT-2*r
+    const x=Math.abs((b.x-LEFT-r+dy*b.dx/b.dy)%(2*span))
+    return LEFT+r+Math.min(x,2*span-x)
+  }
   moveBall(b) {
     if(this.time>=b.changeAt) this.recolor(b)
     const r=radiusFor(this.phase)
-    const speed=this.phase===0 && this.hits===0 ? 315 : skills[this.phase].speed
-    const step=speed*tick*(b.charge>0?1.24:1)
+    const step=this.speedFor(b)*tick
     if(this.frames%4===0){
       b.trail.push({x:b.x,y:b.y})
       if(b.trail.length>6) b.trail.shift()
+    }
+    if(b.exitAngle!=null){
+      b.y+=step
+      if(b.y>=this.height+r){
+        direct(b,Math.PI-b.exitAngle)
+        b.exitAngle=null
+        b.inside=false
+      }
+      return
     }
     if(b.channel){
       // The shaft is exactly one tile wide. Reflect from one bank into the
@@ -431,24 +457,33 @@ class Round {
       if(b.y<=b.turnAt){
         b.channel=false
         b.inside=true
+        b.enteredAt=this.time
         this.inlets++
         direct(b,b.side*1.02)
         this.ring(MID,b.y,6,32)
       }
       return
     }
-    const oldY=b.y
+    const oldY=b.y, oldX=b.x
     b.x+=b.dx*step
     b.y+=b.dy*step
     if(b.x<LEFT+r){ b.x=LEFT+r; b.dx=Math.abs(b.dx) }
     if(b.x>RIGHT-r){ b.x=RIGHT-r; b.dx=-Math.abs(b.dx) }
     if(b.y<r){ b.y=r; b.dy=Math.abs(b.dy) }
-    if(b.inside && b.y>=this.height-r){
-      // Captured balls stay inside the current wall until it clears.
-      b.y=this.height-r
-      b.dy=-Math.abs(b.dy)
-      this.ring(b.x,b.y,6,12)
+    // A long rally can use the same open slot on the way back down.
+    // The ball must cross the centre itself. It never jumps to a gap.
+    if(b.inside && b.dy>0 && this.time-b.enteredAt>2 && b.y<this.height-CELL &&
+       (oldX-MID)*(b.x-MID)<=0 && this.hasChannel()){
+      b.exitAngle=b.dx*.85
+      b.x=MID
+      b.dx=0
+      b.dy=1
+      this.ring(MID,b.y,6,22)
+      return
     }
+    // Only solid tiles can deflect a returning ball. Once the ball has
+    // cleared the bottom row it can be caught, missed, or sent back in.
+    if(b.inside && b.y>=this.height+r) b.inside=false
     if(!b.inside && b.dy<0 && oldY>=this.height+r && b.y<this.height+r &&
         Math.abs(b.x-MID)<CELL*1.12 && this.hasChannel()) {
       b.x=MID
@@ -465,6 +500,7 @@ class Round {
       const solid=offset=>c+offset>=0 && c+offset<COLS && this.tiles[row*COLS+c+offset]>=0
       if((solid(-1)||solid(-2)) && (solid(1)||solid(2))){
         b.inside=true
+        b.enteredAt=this.time
         this.inlets++
       }
     }
@@ -473,8 +509,14 @@ class Round {
     const surface=this.floor-12-r
     if(b.dy>0 && oldY<=surface && b.y>=surface && Math.abs(b.x-this.paddle)<=42+r) {
       b.y=surface
-      direct(b,clamp((b.x-this.paddle)*.022+b.dx*.38,-1.14,1.14))
-      if(Math.abs(this.paddle-MID)<23 && this.hasChannel()) direct(b,Math.atan2(MID-b.x,b.y-this.height-r))
+      let angle=clamp((b.x-this.paddle)*.022+b.dx*.38,-1.14,1.14)
+      if(Math.abs(this.paddle-MID)<13 && this.hasChannel()){
+        angle=Math.atan2(MID-b.x,b.y-this.height-r)
+      } else if(Math.abs(angle)<.16){
+        // A perfectly vertical volley must not park above a stationary bat.
+        angle=.16*Math.sign(angle||MID-b.x||1)
+      }
+      direct(b,angle)
       b.charge=1
       this.padGlow=1
       this.hits++
@@ -514,7 +556,11 @@ class Round {
       this.hitQueue=0
       return
     }
-    if(this.phase===maxLevel && kept<=refillAt) this.need=Math.min(this.need,24)
+    if(this.phase===maxLevel && kept<=refillAt){
+      // A sparse wall may have fewer bricks left than the normal refill
+      // threshold. Even here the player must break a brick AND catch its drop.
+      this.need=Math.min(this.need,this.left<=120?1:24)
+    }
     if(this.drop && !this.drop.bonus) this.drop.amount=skills[this.drop.level].balls-kept
     if(this.drop) this.moveDrop()
     this.rate*=Math.exp(-tick/.62)
@@ -1014,6 +1060,15 @@ function field(ctx,s){
   }
   rect(ctx,14,h-1,372,1.5,'#51469f')
   paddle(ctx,r.paddle,h-12,r.padGlow)
+  // A tiny landing cue for the last few balls. It never moves the bat.
+  if(r.balls.length<=3)for(const b of r.balls){
+    const landing=r.landing(b)
+    if(landing==null)continue
+    const x=clamp(landing,22,378),y=h-24
+    const color=Math.abs(landing-r.paddle)<=44?mint:gold
+    tint(ctx,x,y,16,'rgba(255,216,89,.22)')
+    poly(ctx,[x-7,y-4,x,y+1,x+7,y-4,x+7,y,x,y+5,x-7,y],color)
+  }
   if(t<1.8 && r.hits===0){
     ctx.globalAlpha=clamp((1.8-t)*3,0,1)
     label(ctx,'←   左右滑动接球   →',200,h-60,17,'#dcd9ff')
@@ -1077,8 +1132,10 @@ function play(ctx,s){
     rect(ctx,278,by+15,103,3,'#464174')
     if(k)rect(ctx,278,by+15,103*k,3,gold)
   }
-  const desc=r.pendingWave?'保留剩下的球，进入下一关':r.drop?(r.drop.bonus?'接闪电，清除挡板上方的同色块':'接住金色技能，弹球分裂'):
-    r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase===5?'保住弹球，清空方块就能过关':'球会随机换色，撞到同色方块才能击碎'
+  const saving=r.balls.length<=3 && r.balls.some(b=>r.landing(b)!=null)
+  const desc=r.pendingWave?'保留剩下的球，进入下一关':saving?'移到箭头下方接球，漏掉最后一颗就结束':
+    r.drop?(r.drop.bonus?'接闪电，清除挡板上方的同色块':'接住金色技能，弹球分裂'):
+    r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase===5?'留意缺口，接住掉下来的球':'球会随机换色，撞到同色方块才能击碎'
   label(ctx,desc,200,base+(h-base)*.77,14,r.drop?gold:lavender)
 }
 module.exports={dark,white,mint,lavender,gold,rect,box,icon,button,label,digits,smallButton,sparkle,sky,home,play}
@@ -1105,7 +1162,7 @@ function overlay(ctx,s) {
   art.sparkle(ctx,302,y-164,1.6,mint)
   if(help){
     const hints=[
-      ['左右滑动接球','保住至少一颗球，漏掉最后一颗就结束。'],
+      ['左右滑动接球','球会从缺口落下。漏掉最后一颗就结束。'],
       ['同色才能击碎','球会随机换色，清空方块就能进入下一关。'],
       ['接住金色技能','球会分裂，满级后也能靠它补球。'],
       ['接住彩色闪电','清除挡板上方与闪电同色的方块。']
