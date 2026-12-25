@@ -171,6 +171,10 @@ const maxLevel=skills.length-1
 const refillAt=20
 const finishAt=8
 const clearDelay=.82
+const moveWindow=.7
+const clearWindow=1.25
+const guardBonus=.5
+const guardMax=6
 const clamp = (x,a,b)=>Math.min(b,Math.max(a,x))
 const column = x=>clamp(Math.floor((x-LEFT)/CELL),0,COLS-1)
 const cx = i=>LEFT+CELL*(i%COLS+.5)
@@ -179,7 +183,7 @@ const tick = 1/180
 const radiusFor=phase=>phase===0?3.05:phase<3?2.72:2.25
 function direct(b, angle) { b.dx=Math.sin(angle); b.dy=-Math.cos(angle) }
 function ball(x,y,angle,color,changeAt) {
-  const b={x,y,color,changeAt,dx:0,dy:0,charge:0,pierce:0,channel:false,inside:false,exitAngle:null,trail:[],guardUntil:0}
+  const b={x,y,color,changeAt,dx:0,dy:0,charge:0,pierce:0,channel:false,inside:false,exitAngle:null,trail:[],guardUntil:0,guardLimit:0}
   direct(b,angle)
   return b
 }
@@ -208,6 +212,11 @@ class Round {
     this.broken=0
     this.paddle=200
     this.target=200
+    this.moveAnchor=200
+    this.lastMove=-10
+    this.lastSave=-10
+    this.guardCatches=0
+    this.guardLeft=0
     this.padGlow=0
     // A violet serve demonstrates the rule against the first violet row.
     this.balls=[ball(200,floor-17,.34,9,1.05)]
@@ -245,7 +254,30 @@ class Round {
     if (this.drop){ this.drop.y*=r; this.drop.vy*=r }
     this.balls.forEach(b=>{ b.y=clamp(b.y*r,5,floor-6); if(b.channel)b.turnAt*=r; b.trail=[] })
   }
-  steer(x) { this.target=clamp(x,LEFT+41,RIGHT-41) }
+  steer(x) {
+    this.target=clamp(x,LEFT+41,RIGHT-41)
+    // Ignore touch jitter and repeated input at one position.
+    if(Math.abs(this.target-this.moveAnchor)>=5){
+      this.moveAnchor=this.target
+      this.lastMove=this.time
+    }
+  }
+  startGuard(b,index,split){
+    // A per-trip limit keeps a steady stream of returns even during a streak.
+    const order=(index*.61803398875+.31)%1
+    b.guardLimit=this.time+1.2+order*(guardMax-1.2)
+    b.guardUntil=this.time+(split ? .45+order*2.75 : .4)
+    this.guardLeft=Math.max(this.guardLeft,b.guardUntil-this.time)
+  }
+  updateGuards(catches){
+    this.guardLeft=0
+    for(const b of this.balls){
+      if(this.awaitingReturn){ b.guardUntil=0; continue }
+      if(b.guardUntil<=this.time)continue
+      if(catches)b.guardUntil=Math.min(b.guardLimit,b.guardUntil+catches*guardBonus)
+      this.guardLeft=Math.max(this.guardLeft,b.guardUntil-this.time)
+    }
+  }
   ring(x,y,tint,size) {
     if(this.rings.length<32) this.rings.push({x,y,tint,size,age:0})
   }
@@ -281,6 +313,15 @@ class Round {
       vy:(this.floor-20-y)/2.3}
     this.ring(x,y,6,50)
   }
+  get awaitingReturn(){ return this.left===0 && !this.pendingWave }
+  completeWave(){
+    if(!this.awaitingReturn)return
+    this.wavesCleared++
+    this.score+=1500
+    this.ring(200,160,4,265)
+    this.pendingWave=this.time+clearDelay
+    this.flash=.12
+  }
   pop(i,sourceColor,multiplier=1) {
     const color=this.tiles[i]
     if(color==null || color<0 || color!==sourceColor) return false
@@ -310,11 +351,9 @@ class Round {
     if(!this.left){
       this.drop=null
       this.finishHits=null
-      this.wavesCleared++
-      this.score+=1500
-      this.ring(200,160,4,265)
-      this.pendingWave=this.time+clearDelay
-      this.flash=.12
+      // An unattended volley can empty the wall. Keep the balls in play
+      // until an active return, without inventing a new brick or a timer.
+      if(this.time-this.lastSave<=clearWindow)this.completeWave()
     }
     return true
   }
@@ -340,6 +379,9 @@ class Round {
       if(color<0 || (!d.finish && color!==hue))continue
       if(this.pop(i,color,3))targets.push({x:cx(i),y:this.cy(i),color})
     }
+    // Moving for a bolt during its fall also earns a clear, even if the
+    // player lined up with the pickup early and waited for it to land.
+    if(this.time-this.lastMove<=d.age+tick)this.completeWave()
     // Keep a bounded set of visible branches, even on a dense wall.
     const count=targets.length
     const arcs=Array.from({length:Math.min(count,10)},(_,i)=>
@@ -367,10 +409,7 @@ class Round {
         direct(b,Math.atan2(MID-x,Math.max(1,y-this.height-3)))
       }
       b.charge=1
-      // The individual split rings fade in staggered order. No automatic
-      // recharging on paddle impact, level change or musical beats.
-      const order=((i*.61803398875+.31)%1)
-      b.guardUntil=this.time+.6+order*(this.phase<3?5.6:8.4)
+      this.startGuard(b,i,true)
       this.balls.push(b)
       if(i<5)this.ring(x,y,b.color,32)
     }
@@ -399,6 +438,9 @@ class Round {
   }
   nextWave() {
     this.pendingWave=0
+    this.lastSave=-10
+    this.lastMove=-10
+    this.moveAnchor=this.target
     this.finishHits=null
     this.lightning=null
     this.tiles=pattern(++this.wave,this.rows)
@@ -537,7 +579,7 @@ class Round {
     // A split ball can spend its remaining charge to bounce back off
     // the lower edge of the wall. Older balls always have a free exit.
     const rim=this.height+r+CELL
-    if(b.guardUntil>0 && b.dy>0 && oldY<rim && b.y>=rim){
+    if(this.left && b.guardUntil>0 && b.dy>0 && oldY<rim && b.y>=rim){
       if(this.time<b.guardUntil || (this.time<this.nextExit && this.time<b.guardUntil+.65)){
         b.y=rim
         direct(b,clamp(Math.atan2(b.dx,b.dy)*.84+(b.x<MID?.23:-.23),-1.14,1.14))
@@ -586,6 +628,13 @@ class Round {
       b.charge=1
       this.padGlow=1
       this.hits++
+      if(this.time-this.lastMove<=moveWindow){
+        this.lastSave=this.time
+        if(this.awaitingReturn)this.completeWave()
+        else if(this.phase>0 && this.left>0){
+          this.startGuard(b,++this.guardCatches,false)
+        }
+      }
       this.score+=25
       this.ring(b.x,b.y,6,23)
     } else if(b.y>=this.floor-r) {
@@ -600,6 +649,7 @@ class Round {
     this.time=this.frames*tick
     this.paddle=mix(this.paddle,this.target,.16)
     if(this.pendingWave && this.time>=this.pendingWave) this.nextWave()
+    const catchesBefore=this.guardCatches
     let kept=0
     for(let i=0;i<this.balls.length;i++) {
       const b=this.balls[i]
@@ -616,6 +666,9 @@ class Round {
     }
     this.lost+=this.balls.length-kept
     this.balls.length=kept
+    // Apply the whole frame's saves exactly once, after compacting survivors
+    // and before any new balls are born from a skill pickup.
+    this.updateGuards(this.guardCatches-catchesBefore)
     if(!kept) {
       this.energy=0
       this.drop=null
@@ -672,13 +725,13 @@ class Round {
     }
   }
 }
-module.exports={ Round, skills, clamp }
+module.exports={ Round, skills, clamp, guardMax }
 
 })
 define('./art.js',(module,require)=>{
 'use strict'
 const {COLORS,COLS,ROWS,CELL,LEFT,RIGHT,HEIGHT}=require('./levels.js')
-const {clamp}=require('./round.js')
+const {clamp,guardMax}=require('./round.js')
 const dark='#0b0925', white='#fffdf6', gold='#ffdd58', mint='#52ffe8', lavender='#bbb5f4'
 const palette=[
  ['#ff5265','#ffeeac','#ce2648'],['#ff638c','#ffb9af','#df376a'],['#ffa1bf','#ffddd7','#f7749a'],
@@ -1114,7 +1167,7 @@ function field(ctx,s){
   }
   const gap=h-r.height
   const centerY=r.height+gap*.42
-  if(!r.pendingWave && r.combo>=10 && t-r.lastBreak<1.15 && (!r.banner||t-r.banner.at>=1)){
+  if(r.left && r.combo>=10 && t-r.lastBreak<1.15 && (!r.banner||t-r.banner.at>=1)){
     ctx.globalAlpha=.48
     digits(ctx,r.combo,200,centerY-9,4.8,'#8676e2','center')
     label(ctx,'C O M B O',200,centerY+24,13,'#b1a1fd')
@@ -1153,8 +1206,15 @@ function field(ctx,s){
   }
   rect(ctx,14,h-1,372,1.5,'#51469f')
   paddle(ctx,r.paddle,h-12,r.padGlow)
-  // A tiny landing cue for the last few balls. It never moves the bat.
-  if(r.balls.length<=3)for(const b of r.balls){
+  // During a final save, mark the next landing without a screen of arrows.
+  let next=null, soonest=Infinity
+  if(r.awaitingReturn && r.balls.length>3)for(const b of r.balls){
+    if(r.landing(b)==null)continue
+    const eta=(h-12-b.y)/b.dy/r.speedFor(b)
+    if(eta<soonest){next=b;soonest=eta}
+  }
+  if(r.balls.length<=3 || next)for(const b of r.balls){
+    if(next && b!==next)continue
     const landing=r.landing(b)
     if(landing==null)continue
     const x=clamp(landing,22,378),y=h-24
@@ -1176,6 +1236,10 @@ function field(ctx,s){
     sparkle(ctx,285,y-14,1.65,mint)
     label(ctx,'第 '+(r.wave+1)+' 关通过',200,y-14,23,gold,'center','900')
     digits(ctx,'+1500',200,y+17,2.45,mint,'center')
+  } else if(r.awaitingReturn && r.balls.length){
+    const y=r.height*.43
+    label(ctx,'方块已清空',200,y-19,16,mint)
+    label(ctx,'滑动接住一颗球过关',200,y+14,23,gold,'center','900')
   } else if(a && t-a.at<1 && (!r.drop || a.bonus)) {
     const u=t-a.at
     ctx.save()
@@ -1213,11 +1277,21 @@ function play(ctx,s){
   digits(ctx,'×'+r.balls.length,44,by,2.9,white)
   const onBeat=Math.pow(1-(r.time*2%1),2)
   const lit=Math.round(2+r.energy*21)
+  const meter=r.phase>0 && r.left>0
+  if(meter){
+    const fresh=t-r.lastSave<.23
+    const secs=(Math.ceil(r.guardLeft*10)/10).toFixed(1)
+    label(ctx,'护环 '+secs+' 秒',200,by+1,16,fresh?white:r.guardLeft?mint:lavender)
+    rect(ctx,144,by+15,112,3,'#464174')
+    if(r.guardLeft)rect(ctx,144,by+15,112*r.guardLeft/guardMax,3,fresh?white:mint)
+  }
   for(let i=0;i<23;i++){
+    if(meter && i>=3 && i<20)continue
     const height=4+(8+r.energy*9+onBeat*6)*Math.abs(Math.sin(i*1.22+t*9))
     rect(ctx,140+i*5.4,by-height/2,3.5,height,s.muted||i>=lit?'#4c477d':i<11?mint:i<18?gold:'#fb72a2')
   }
   if(r.pendingWave)label(ctx,'通关 +1500',381,by+1,16,gold,'right')
+  else if(r.awaitingReturn)label(ctx,'最后一接',381,by+1,16,gold,'right')
   else if(r.drop)label(ctx,r.drop.finish?'终结闪电':r.drop.bonus?'同色连锁':'分裂 +'+r.drop.amount,381,by+1,16,gold,'right')
   else if(r.finishHits!=null)label(ctx,'接球充能',381,by+1,16,mint,'right')
   else {
@@ -1228,11 +1302,11 @@ function play(ctx,s){
     if(k)rect(ctx,278,by+15,103*k,3,gold)
   }
   const saving=r.balls.length<=3 && r.balls.some(b=>r.landing(b)!=null)
-  const desc=r.pendingWave?'保留剩下的球，进入下一关':r.drop && r.drop.finish?'接住彩虹闪电，击碎最后 '+r.left+' 块':
+  const desc=r.pendingWave?'保留剩下的球，进入下一关':r.awaitingReturn?'看准落点，左右滑动接球':r.drop && r.drop.finish?'接住彩虹闪电，击碎最后 '+r.left+' 块':
     saving?'移到箭头下方接球，漏掉最后一颗就结束':
     r.drop?(r.drop.bonus?'接住闪电，击碎全场同色方块':'接住金色技能，让场上的球分裂'):
     r.finishHits!=null?'接住一颗回落的球，再试一次终结闪电':
-    r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase===5?'留意缺口，接住掉下来的球':'球会随机换色，撞到同色方块才能击碎'
+    r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase?'滑动接球延长护环，停手后球会分批落下':'球会随机换色，撞到同色方块才能击碎'
   label(ctx,desc,200,base+(h-base)*.77,14,r.drop?gold:lavender)
 }
 module.exports={dark,white,mint,lavender,gold,rect,box,icon,button,label,digits,smallButton,sparkle,sky,home,play}
@@ -1259,10 +1333,10 @@ function overlay(ctx,s) {
   art.sparkle(ctx,302,y-164,1.6,mint)
   if(help){
     const hints=[
-      ['左右滑动接球','球会从缺口落下。漏掉最后一颗就结束。'],
-      ['同色才能击碎','球会随机换色，清空方块就能进入下一关。'],
-      ['接住金色技能','球会原地分裂，青色护环消退后分批落下。'],
-      ['接住闪电','普通闪电消全场同色，剩 8 块接彩虹闪电。']
+      ['左右滑动接球','球会随机换色，只打同色块。漏光就结束。'],
+      ['接住金色技能，分裂出更多球','青色护环能让球在砖墙里多弹几次。'],
+      ['滑动接球，给护环续时','每颗最多续半秒。停手后，球会分批落下。'],
+      ['接闪电清同色，接彩虹闪电清场','停手时清空方块，再滑动接一颗球过关。']
     ]
     hints.forEach(([head,text],i)=>{
       const yy=y-112+i*55
@@ -1285,7 +1359,7 @@ function overlay(ctx,s) {
     })
   }else{
     label(ctx,'第 '+(r.wave+1)+' 关  ·  剩余 '+r.left+' 块',200,y-28,17,white)
-    label(ctx,'保住最后一颗球，清空方块继续闯关',200,y+2,15,lavender)
+    label(ctx,r.awaitingReturn?'滑动接住一颗球过关':'滑动接球延长护环，漏掉最后一颗就结束',200,y+2,15,lavender)
   }
   button(ctx,end?'再来一局':'继续游戏',200,y+76,238,s.clock)
   icon(ctx,'home',156,y+160,1.52,lavender)
