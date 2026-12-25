@@ -169,6 +169,7 @@ const skills = [
 ]
 const maxLevel=skills.length-1
 const refillAt=20
+const finishAt=8
 const clearDelay=.82
 const clamp = (x,a,b)=>Math.min(b,Math.max(a,x))
 const column = x=>clamp(Math.floor((x-LEFT)/CELL),0,COLS-1)
@@ -178,7 +179,7 @@ const tick = 1/180
 const radiusFor=phase=>phase===0?3.05:phase<3?2.72:2.25
 function direct(b, angle) { b.dx=Math.sin(angle); b.dy=-Math.cos(angle) }
 function ball(x,y,angle,color,changeAt) {
-  const b={x,y,color,changeAt,dx:0,dy:0,charge:0,pierce:0,channel:false,inside:false,exitAngle:null,trail:[]}
+  const b={x,y,color,changeAt,dx:0,dy:0,charge:0,pierce:0,channel:false,inside:false,exitAngle:null,trail:[],guardUntil:0}
   direct(b,angle)
   return b
 }
@@ -211,6 +212,8 @@ class Round {
     // A violet serve demonstrates the rule against the first violet row.
     this.balls=[ball(200,floor-17,.34,9,1.05)]
     this.lightning=null
+    this.finishHits=null
+    this.nextExit=0
     this.peakBalls=1
     this.lost=0
     this.particles=[]
@@ -263,6 +266,21 @@ class Round {
     b.changeAt=this.time+.75+this.random()*.60
     b.lastChange=this.time
   }
+  boltColor(){
+    // Choose a colour that still exists, even if the drop's original
+    // colour was exhausted while it was falling.
+    const counts=Array(17).fill(0)
+    for(const hue of this.tiles)if(hue>=0)counts[hue]++
+    return COLORS.reduce((best,c)=>counts[c]>counts[best]?c:best)
+  }
+  finishDrop(){
+    // The final breaks earn this pickup. Make the player move the paddle
+    // to collect it, and let a real paddle return retry a missed chance.
+    const x=this.paddle<200?318:82,y=this.height*.32
+    this.drop={x,y,age:0,level:this.phase,bonus:true,finish:true,color:4,
+      vy:(this.floor-20-y)/2.3}
+    this.ring(x,y,6,50)
+  }
   pop(i,sourceColor,multiplier=1) {
     const color=this.tiles[i]
     if(color==null || color<0 || color!==sourceColor) return false
@@ -276,18 +294,22 @@ class Round {
     if(this.particles.length<235 || (i+this.frames)%5===1) this.burst(i,color)
     this.hitQueue++
     this.rate+=1/.62
-    if(!this.drop && ++this.sinceDrop>=this.need){
+    if(this.left<=finishAt){
+      this.finishHits=this.hits
+    } else if(!this.drop && ++this.sinceDrop>=this.need){
       const level=Math.min(this.phase+1,maxLevel)
       // Lost balls can only be replaced by catching a split. At full power
       // alternate back to that pickup when the live volley has thinned out.
       const bonus=this.phase===maxLevel && this.balls.length>refillAt
       const amount=skills[level].balls-this.balls.length
-      this.drop={x:cx(i),y:this.cy(i),age:0,level,bonus,amount,color,
+      this.drop={x:cx(i),y:this.cy(i),age:0,level,bonus,amount,color:bonus?this.boltColor():color,
         vy:(this.floor-20-this.cy(i))/(this.phase===0?2.8:this.phase<3?1.6:1.3)}
       this.ring(cx(i),this.cy(i),4,58)
       this.sinceDrop=0
     }
     if(!this.left){
+      this.drop=null
+      this.finishHits=null
       this.wavesCleared++
       this.score+=1500
       this.ring(200,160,4,265)
@@ -305,9 +327,54 @@ class Round {
     } else if(d.y>this.floor+12) {
       this.missed++
       this.drop=null
+      if(d.finish)this.finishHits=this.hits+1
       this.need=Math.max(1,Math.ceil(skills[this.phase].need*.23))
-      this.banner={at:this.time,label:'漏接了，再打几块！',miss:true}
+      this.banner={at:this.time,label:d.finish?'接住球，再来一次！':'漏接了，再打几块！',miss:true}
     }
+  }
+  strike(d){
+    const hue=this.tiles.includes(d.color)?d.color:this.boltColor()
+    const targets=[]
+    for(let i=0;i<this.tiles.length;i++){
+      const color=this.tiles[i]
+      if(color<0 || (!d.finish && color!==hue))continue
+      if(this.pop(i,color,3))targets.push({x:cx(i),y:this.cy(i),color})
+    }
+    // Keep a bounded set of visible branches, even on a dense wall.
+    const count=targets.length
+    const arcs=Array.from({length:Math.min(count,10)},(_,i)=>
+      targets[Math.floor((i+.5)*count/Math.min(count,10))])
+    this.lightning={x:this.paddle,color:hue,at:this.time,arcs,count,finish:!!d.finish}
+    this.banner={at:this.time,label:(d.finish?'终结闪电':'同色连锁')+' ×'+count,bonus:true}
+  }
+  split(amount){
+    // Split living balls in place, favouring parents already between bricks.
+    // Never copy a missed ball or redirect a shot toward a remaining tile.
+    const live=this.balls.filter(b=>b.y<=this.floor-12-radiusFor(this.phase) && !b.channel && b.exitAngle==null)
+    const deep=live.filter(b=>b.y<this.height-radiusFor(this.phase))
+    const parents=deep.length?deep:live
+    const n=Math.min(amount,skills[this.phase].balls-this.balls.length)
+    for(let i=0;i<n;i++){
+      const parent=parents.length?parents[i%parents.length]:null
+      const x=parent?parent.x:this.paddle,y=parent?parent.y:this.floor-19
+      const f=(i+.5)/n
+      const angle=clamp((parent?parent.dx*.4:0)+(f-.5)*2.22,-1.20,1.20)
+      const b=ball(x,y,angle,COLORS[Math.floor(this.random()*COLORS.length)],this.time+.55+this.random()*.85)
+      if(y<this.height){
+        b.inside=true
+        b.enteredAt=this.time
+      }else if(i===Math.floor(n/2) && this.hasChannel()){
+        direct(b,Math.atan2(MID-x,Math.max(1,y-this.height-3)))
+      }
+      b.charge=1
+      // The individual split rings fade in staggered order. No automatic
+      // recharging on paddle impact, level change or musical beats.
+      const order=((i*.61803398875+.31)%1)
+      b.guardUntil=this.time+.6+order*(this.phase<3?5.6:8.4)
+      this.balls.push(b)
+      if(i<5)this.ring(x,y,b.color,32)
+    }
+    this.peakBalls=Math.max(this.peakBalls,this.balls.length)
   }
   collect(d) {
     this.collected++
@@ -319,36 +386,21 @@ class Round {
     this.ring(this.paddle,this.floor-4,4,355)
     this.score+=250*(this.phase+1)
     if(d.bonus){
-      // A vertical band centred on the catch, locked to the pickup's hue.
-      const c=column(this.paddle)
-      this.lightning={x:cx(c),color:d.color,at:this.time,width:CELL*11}
-      for(let row=0;row<this.rows;row++){
-        for(let x=Math.max(0,c-5);x<=Math.min(COLS-1,c+5);x++){
-          this.pop(row*COLS+x,d.color,3)
-        }
-      }
-      this.banner={at:this.time,label:'同色闪电',bonus:true}
+      this.strike(d)
     } else {
       this.phase=d.level
       const cue=skills[this.phase]
       this.banner={label:cue.label,at:this.time,phase:this.phase}
-      // A fan of charged balls launches from the exact catch position.
-      for(let i=0;i<d.amount;i++){
-        const b=ball(this.paddle,this.floor-19,d.amount===1?0:-1.15+2.3*i/(d.amount-1)+.02,
-          COLORS[Math.floor(this.random()*COLORS.length)],this.time+.55+this.random()*.85)
-        b.charge=1
-        // One real projectile in each split is aimed at the central opening.
-        if(i===Math.floor(d.amount/2) && this.hasChannel()) direct(b,Math.atan2(MID-b.x,b.y-this.height-3))
-        this.balls.push(b)
-      }
-      this.peakBalls=Math.max(this.peakBalls,this.balls.length)
+      this.split(d.amount)
     }
-    this.need=skills[this.phase].need
+    this.need=this.phase===maxLevel && !d.bonus?36:skills[this.phase].need
     this.sinceDrop=0
     this.drop=null
   }
   nextWave() {
     this.pendingWave=0
+    this.finishHits=null
+    this.lightning=null
     this.tiles=pattern(++this.wave,this.rows)
     this.left=this.total
     const count=this.balls.length
@@ -422,12 +474,13 @@ class Round {
     const speed=this.phase===0 && this.hits===0 ? 315 : skills[this.phase].speed
     const normal=speed*(b.charge>0?1.24:1)
     if(!this.phase || b.dy<=0 || b.y<this.height+radiusFor(this.phase))return normal
-    return Math.min(normal,(this.floor-16-this.height)/(this.balls.length<=3?.53:.32))
+    return Math.min(normal,(this.floor-16-this.height)/(this.balls.length<=3?.63:.43))
   }
   landing(b) {
     const r=radiusFor(this.phase)
     const dy=this.floor-12-r-b.y
     if(this.pendingWave || b.channel || b.dy<=0 || b.y<this.height+r || dy<0)return null
+    if(b.guardUntil>0 && b.y<this.height+r+CELL)return null
     // Mirror the ray at the two side walls. This only draws a hint.
     const span=RIGHT-LEFT-2*r
     const x=Math.abs((b.x-LEFT-r+dy*b.dx/b.dy)%(2*span))
@@ -472,7 +525,7 @@ class Round {
     if(b.y<r){ b.y=r; b.dy=Math.abs(b.dy) }
     // A long rally can use the same open slot on the way back down.
     // The ball must cross the centre itself. It never jumps to a gap.
-    if(b.inside && b.dy>0 && this.time-b.enteredAt>2 && b.y<this.height-CELL &&
+    if(b.inside && b.dy>0 && this.time>=b.guardUntil && this.time-b.enteredAt>2 && b.y<this.height-CELL &&
        (oldX-MID)*(b.x-MID)<=0 && this.hasChannel()){
       b.exitAngle=b.dx*.85
       b.x=MID
@@ -481,8 +534,21 @@ class Round {
       this.ring(MID,b.y,6,22)
       return
     }
-    // Only solid tiles can deflect a returning ball. Once the ball has
-    // cleared the bottom row it can be caught, missed, or sent back in.
+    // A split ball can spend its remaining charge to bounce back off
+    // the lower edge of the wall. Older balls always have a free exit.
+    const rim=this.height+r+CELL
+    if(b.guardUntil>0 && b.dy>0 && oldY<rim && b.y>=rim){
+      if(this.time<b.guardUntil || (this.time<this.nextExit && this.time<b.guardUntil+.65)){
+        b.y=rim
+        direct(b,clamp(Math.atan2(b.dx,b.dy)*.84+(b.x<MID?.23:-.23),-1.14,1.14))
+        b.ringAt=this.time
+        b.bankX=b.x
+        this.ring(b.x,rim,6,13)
+        return
+      }
+      b.guardUntil=0
+      this.nextExit=this.time+.10
+    }
     if(b.inside && b.y>=this.height+r) b.inside=false
     if(!b.inside && b.dy<0 && oldY>=this.height+r && b.y<this.height+r &&
         Math.abs(b.x-MID)<CELL*1.12 && this.hasChannel()) {
@@ -562,6 +628,11 @@ class Round {
       this.need=Math.min(this.need,this.left<=120?1:24)
     }
     if(this.drop && !this.drop.bonus) this.drop.amount=skills[this.drop.level].balls-kept
+    if(this.drop && this.drop.bonus && !this.drop.finish && this.frames%15===0 &&
+       !this.tiles.includes(this.drop.color))this.drop.color=this.boltColor()
+    if(!this.drop && this.finishHits!==null && this.hits>=this.finishHits && this.left>0){
+      this.finishDrop()
+    }
     if(this.drop) this.moveDrop()
     this.rate*=Math.exp(-tick/.62)
     this.afterglow=Math.max(0,this.afterglow-tick*1.2)
@@ -978,39 +1049,49 @@ function drops(ctx,r,t){
   const x=clamp(d.x,33,367),y=d.y
   const aligned=Math.abs(d.x-r.paddle)<=58
   const col=aligned?mint:gold
-  const skillColor=d.bonus?palette[d.color][0]:gold
+  const skillColor=d.finish?'#59339e':d.bonus?palette[d.color][0]:gold
   const floor=r.floor-12
   if(y<floor-32){
     for(let a=y+30;a<floor;a+=12) rect(ctx,x-1.5,a,3,5,col)
     poly(ctx,[x-8,floor-11,x+8,floor-11,x,floor-3],col)
   }
   const pulse=Math.sin(t*11)
-  tint(ctx,x,y,52,'rgba(255,181,45,.65)')
+  tint(ctx,x,y,d.finish?68:52,d.finish?'rgba(194,110,255,.84)':'rgba(255,181,45,.65)')
   circle(ctx,x,y,24+1.7*pulse,'#1a102f')
   circle(ctx,x,y,21+1.7*pulse,col)
   circle(ctx,x,y,17+1.7*pulse,d.bonus?white:'#ec8227')
   circle(ctx,x,y-2,16+1.7*pulse,skillColor)
-  icon(ctx,d.bonus?'bolt':'fork',x,y-2,1.86,d.bonus&&[8,9,11].includes(d.color)?white:dark)
+  if(d.finish){
+    for(let i=0;i<8;i++){
+      const a=t*3+i*Math.PI/4
+      circle(ctx,x+26*Math.cos(a),y+26*Math.sin(a),3.6,palette[COLORS[i]][0])
+    }
+  }
+  icon(ctx,d.bonus?'bolt':'fork',x,y-2,1.86,d.finish?gold:d.bonus&&[8,9,11].includes(d.color)?white:dark)
   const ty=y<53?y+37:y-37
-  box(ctx,x-23,ty-10,46,20,4,dark)
+  const half=d.finish?35:23
+  box(ctx,x-half,ty-10,half*2,20,4,dark)
   if(!d.bonus)digits(ctx,'+'+d.amount,x,ty,1.9,gold,'center')
-  else label(ctx,'闪电',x,ty+1,13,white)
+  else label(ctx,d.finish?'终结闪电':'闪电',x,ty+1,13,d.finish?gold:white)
 }
 function lightning(ctx,bolt,h,t) {
-  if(!bolt || t-bolt.at>=.43)return
-  const color=palette[bolt.color][0],age=t-bolt.at
-  const x0=Math.max(LEFT,bolt.x-bolt.width*.5),x1=Math.min(RIGHT,bolt.x+bolt.width*.5)
+  if(!bolt || t-bolt.at>=.56)return
+  const age=t-bolt.at
   ctx.save()
-  ctx.globalAlpha=.31*(1-age/.43)
-  rect(ctx,x0,0,x1-x0,h,color)
-  ctx.globalAlpha=1-age/.43
-  for(const x of [x0,x1])rect(ctx,x,0,1.8,h,color)
-  let last=bolt.x
-  for(let i=1;i<=17;i++){
-    const x=bolt.x+Math.sin(i*12.93+Math.floor(age*14)*2.5)*18
-    line(ctx,last,h*(18-i)/17,x,h*(17-i)/17,6,color)
-    line(ctx,last,h*(18-i)/17,x,h*(17-i)/17,1.7,white)
-    last=x
+  ctx.globalAlpha=Math.min(1,(.56-age)*3)
+  ctx.lineCap='round'
+  for(let j=0;j<bolt.arcs.length;j++){
+    const p=bolt.arcs[j],color=palette[p.color][0]
+    let x=bolt.x,y=h-14
+    for(let i=1;i<=12;i++){
+      const u=i/12,wobble=Math.sin(i*2.63+j*2.9+Math.floor(age*14)*2.5)*Math.sin(Math.PI*u)
+      const nx=clamp(bolt.x+(p.x-bolt.x)*u+17*wobble,LEFT,RIGHT)
+      const ny=h-14+(p.y-h+14)*u
+      line(ctx,x,y,nx,ny,5,color)
+      line(ctx,x,y,nx,ny,1.5,white)
+      x=nx;y=ny
+    }
+    sparkle(ctx,p.x,p.y,2.4+2*age,white)
   }
   ctx.restore()
 }
@@ -1056,6 +1137,18 @@ function field(ctx,s){
   for(const b of r.balls){
     const color=palette[b.color][0]
     if(r.balls.length===1) tint(ctx,b.x,b.y,25,color)
+    if(b.guardUntil>t){
+      ctx.globalAlpha=Math.min(.6,(b.guardUntil-t)*1.5)
+      ctx.strokeStyle=mint;ctx.lineWidth=.95
+      ctx.beginPath();ctx.arc(b.x,b.y,5.45,0,TAU);ctx.stroke()
+      ctx.globalAlpha=1
+    }
+    if(b.ringAt && t-b.ringAt<.18){
+      const u=(t-b.ringAt)/.18
+      ctx.globalAlpha=1-u
+      rect(ctx,clamp(b.bankX-11,LEFT,RIGHT-22),r.height+13,22,2,mint)
+      ctx.globalAlpha=1
+    }
     orb(ctx,b,r.phase===0?3.42:r.phase<3?2.86:2.48,color)
   }
   rect(ctx,14,h-1,372,1.5,'#51469f')
@@ -1083,7 +1176,7 @@ function field(ctx,s){
     sparkle(ctx,285,y-14,1.65,mint)
     label(ctx,'第 '+(r.wave+1)+' 关通过',200,y-14,23,gold,'center','900')
     digits(ctx,'+1500',200,y+17,2.45,mint,'center')
-  } else if(a && t-a.at<1 && !r.drop) {
+  } else if(a && t-a.at<1 && (!r.drop || a.bonus)) {
     const u=t-a.at
     ctx.save()
     ctx.translate(200,centerY-12*u)
@@ -1091,7 +1184,7 @@ function field(ctx,s){
     const k=.9+.18*Math.sin(Math.min(1,u*4)*Math.PI)
     ctx.scale(k,k)
     box(ctx,-113,-26,226,52,8,'#130d36')
-    label(ctx,a.label,0,1,a.miss?18:26,a.miss?white:gold,'center','900')
+    label(ctx,a.label,0,1,a.miss?18:a.bonus?21:26,a.miss?white:gold,'center','900')
     ctx.restore()
   }
   drops(ctx,r,t)
@@ -1124,7 +1217,9 @@ function play(ctx,s){
     const height=4+(8+r.energy*9+onBeat*6)*Math.abs(Math.sin(i*1.22+t*9))
     rect(ctx,140+i*5.4,by-height/2,3.5,height,s.muted||i>=lit?'#4c477d':i<11?mint:i<18?gold:'#fb72a2')
   }
-  if(r.drop)label(ctx,r.drop.bonus?'闪电消除':'分裂 +'+r.drop.amount,381,by+1,16,gold,'right')
+  if(r.pendingWave)label(ctx,'通关 +1500',381,by+1,16,gold,'right')
+  else if(r.drop)label(ctx,r.drop.finish?'终结闪电':r.drop.bonus?'同色连锁':'分裂 +'+r.drop.amount,381,by+1,16,gold,'right')
+  else if(r.finishHits!=null)label(ctx,'接球充能',381,by+1,16,mint,'right')
   else {
     const n='技能  '+r.sinceDrop+' / '+r.need
     label(ctx,n,383,by+1,14,'#ede9ff','right')
@@ -1133,8 +1228,10 @@ function play(ctx,s){
     if(k)rect(ctx,278,by+15,103*k,3,gold)
   }
   const saving=r.balls.length<=3 && r.balls.some(b=>r.landing(b)!=null)
-  const desc=r.pendingWave?'保留剩下的球，进入下一关':saving?'移到箭头下方接球，漏掉最后一颗就结束':
-    r.drop?(r.drop.bonus?'接闪电，清除挡板上方的同色块':'接住金色技能，弹球分裂'):
+  const desc=r.pendingWave?'保留剩下的球，进入下一关':r.drop && r.drop.finish?'接住彩虹闪电，击碎最后 '+r.left+' 块':
+    saving?'移到箭头下方接球，漏掉最后一颗就结束':
+    r.drop?(r.drop.bonus?'接住闪电，击碎全场同色方块':'接住金色技能，让场上的球分裂'):
+    r.finishHits!=null?'接住一颗回落的球，再试一次终结闪电':
     r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase===5?'留意缺口，接住掉下来的球':'球会随机换色，撞到同色方块才能击碎'
   label(ctx,desc,200,base+(h-base)*.77,14,r.drop?gold:lavender)
 }
@@ -1164,8 +1261,8 @@ function overlay(ctx,s) {
     const hints=[
       ['左右滑动接球','球会从缺口落下。漏掉最后一颗就结束。'],
       ['同色才能击碎','球会随机换色，清空方块就能进入下一关。'],
-      ['接住金色技能','球会分裂，满级后也能靠它补球。'],
-      ['接住彩色闪电','清除挡板上方与闪电同色的方块。']
+      ['接住金色技能','球会原地分裂，青色护环消退后分批落下。'],
+      ['接住闪电','普通闪电消全场同色，剩 8 块接彩虹闪电。']
     ]
     hints.forEach(([head,text],i)=>{
       const yy=y-112+i*55
