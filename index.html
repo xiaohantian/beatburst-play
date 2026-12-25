@@ -22,7 +22,7 @@ body{display:grid;place-items:center;user-select:none;-webkit-user-select:none;-
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
-<main id="case"><canvas id="game" tabindex="0" aria-label="碎拍弹球。按空格开始或暂停，左右箭头移动挡板，接住掉落的金色技能。按 M 静音。"></canvas></main>
+<main id="case"><canvas id="game" tabindex="0" aria-label="碎拍弹球。按空格开始或暂停，左右箭头移动挡板，接住掉落的金色技能。按 M 静音，按 R 查看好友模拟榜，按 Esc 返回。"></canvas></main>
 <div id="insets"></div>
 <script>
 'use strict'
@@ -944,6 +944,16 @@ function smallButton(ctx,key,x,y){
   rect(ctx,x-11,y-18.5,22,1.5,'#948ee2')
   icon(ctx,key,x,y,key==='help'?1.76:1.73)
 }
+function rankButton(ctx,x,y){
+  box(ctx,x-62,y-20,124,43,7,'#090725')
+  box(ctx,x-61,y-20,122,40,6,'#7962ce')
+  box(ctx,x-59,y-18,118,36,5,'#302660')
+  rect(ctx,x-50,y-18,100,1.5,'#a08fea')
+  rect(ctx,x-51,y-1,5,10,mint)
+  rect(ctx,x-44,y-9,5,18,gold)
+  rect(ctx,x-37,y-5,5,14,'#ff7cad')
+  label(ctx,'好友模拟榜',x+12,y+1,15,white)
+}
 function button(ctx,title,x,y,w,t,secondary=false) {
   const top=y-30, left=x-w/2
   box(ctx,left-4,top-4,w+8,74,13,'#090622')
@@ -954,7 +964,7 @@ function button(ctx,title,x,y,w,t,secondary=false) {
   rect(ctx,left+6,top+4,14,3,secondary?'#d2c9ff':white)
   rect(ctx,left+6,top+7,4,5,secondary?'#d2c9ff':white)
   const ink=secondary?white:'#23112d'
-  const start=title.length===4
+  const start=title==='开始游戏'||title==='再来一局'||title==='继续游戏'
   if(start)icon(ctx,'play',x-65,y-1,2.37,ink)
   label(ctx,title,x+(start?16:0),y,26,ink,'center','900')
   label(ctx,title,x+(start?16:0)+.62,y,26,ink,'center','900')
@@ -1049,7 +1059,8 @@ function home(ctx,s) {
   icon(ctx,'trophy',34,34,2.05)
   label(ctx,'最高分',58,23,12,lavender,'left')
   const best=String(s.best).padStart(6,'0')
-  digits(ctx,best,58,43,Math.min(2.52,215/(6*best.length-1)),white)
+  digits(ctx,best,58,43,Math.min(2.52,92/(6*best.length-1)),white)
+  if(s.friends)rankButton(ctx,219,34)
   smallButton(ctx,'help',310,34)
   smallButton(ctx,s.muted?'quiet':'speaker',363,34)
   ctx.save()
@@ -1309,7 +1320,78 @@ function play(ctx,s){
     r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase?'滑动接球延长护环，停手后球会分批落下':'球会随机换色，撞到同色方块才能击碎'
   label(ctx,desc,200,base+(h-base)*.77,14,r.drop?gold:lavender)
 }
-module.exports={dark,white,mint,lavender,gold,rect,box,icon,button,label,digits,smallButton,sparkle,sky,home,play}
+module.exports={dark,white,mint,lavender,gold,rect,box,icon,button,rankButton,label,digits,smallButton,sparkle,sky,home,play}
+
+})
+define('./openData/board.js',(module,require)=>{
+'use strict'
+// Also bundled into the offline web build. No platform calls in this file.
+const practice=['银河汽水','一颗青柠','像素小鲸','薄荷星球','小小回声']
+const goals=[168860,62480,17600,4680,580]
+const mint='#52ffe8',gold='#ffdc55',white='#fffdf6',muted='#c7c1f8'
+function cleanName(value){
+  if(typeof value!=='string')return ''
+  const safe=value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim()
+  const chars=Array.from(safe)
+  return chars.length>7?chars.slice(0,6).join('')+'…':safe
+}
+function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+function make(best,names=[],note='练习榜 · 对手昵称均为虚构'){
+  const demo=!names.length
+  const entries=(demo?practice:names).map((name,i)=>{
+    // The same nickname keeps the same simulated target on repeated visits.
+    let seed=23
+    for(const c of name)seed=(seed*131+c.codePointAt(0))%100003
+    const score=demo?goals[i]:500+10*Math.round(22000*Math.pow(seed/100003,2.4))
+    return {name,score}
+  })
+  const me={name:'我',score:Math.max(0,Math.floor(Number(best)||0)),me:true}
+  entries.push(me)
+  entries.sort((a,b)=>b.score-a.score || (a.me?1:0)-(b.me?1:0))
+  const index=entries.indexOf(me)
+  return {entries,index,page:Math.floor(index/6),pages:Math.ceil(entries.length/6),
+    note:demo?note:'仅显示已加入的同玩好友',me}
+}
+function text(ctx,str,x,y,size,color,align='center',max=304){
+  ctx.fillStyle=color
+  ctx.textAlign=align
+  ctx.textBaseline='middle'
+  ctx.font='bold '+size+'px "PingFang SC","Microsoft YaHei",sans-serif'
+  ctx.fillText(str,x,y,max)
+}
+function render(ctx,board){
+  const {entries,index,me,note,page,pages}=board
+  function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+  function badge(x,y,w,h,c){
+    rect(x+3,y,w-6,h,c);rect(x,y+3,w,h-6,c)
+  }
+  text(ctx,note,156,12,14,muted)
+  text(ctx,'名次',28,43,13,muted)
+  text(ctx,'昵称',60,43,13,muted,'left')
+  text(ctx,'挑战分',298,43,13,muted,'right')
+  const medals=[gold,'#e2dfff','#ff9c68']
+  entries.slice(page*6,page*6+6).forEach((row,i)=>{
+    const rank=page*6+i+1, y=78+i*40
+    const ink=row.me?mint:white
+    badge(0,y-18,312,36,row.me?'#184353':i%2?'#211c46':'#2b2555')
+    if(row.me)rect(0,y-14,3,28,mint)
+    if(rank<=3){
+      badge(15,y-12,26,24,medals[rank-1])
+      text(ctx,String(rank),28,y+1,16,'#201233')
+    }else text(ctx,String(rank),28,y+1,16,row.me?mint:muted)
+    text(ctx,row.me?'我 · 本机最高':row.name,60,y+1,16,ink,'left',121)
+    text(ctx,fmt(row.score),298,y+1,17,row.me?mint:rank===1?gold:white,'right',112)
+  })
+  const next=entries[index-1]
+  const message=next?'再得 '+fmt(next.score-me.score+1)+' 分升至第 '+index+' 名':'已登顶，试试刷新自己的最高分'
+  text(ctx,message,156,pages>1?311:326,16,mint)
+  if(pages>1){
+    text(ctx,'‹ 上一页',53,343,15,page?white:'#827aa8')
+    text(ctx,(page+1)+' / '+pages,156,343,14,muted)
+    text(ctx,'下一页 ›',259,343,15,page+1<pages?white:'#827aa8')
+  }
+}
+module.exports={make,render,cleanName}
 
 })
 define('./core.js',(module,require)=>{
@@ -1318,6 +1400,48 @@ const {Round,clamp}=require('./round.js')
 const {pattern,HEIGHT}=require('./levels.js')
 const art=require('./art.js')
 const {white,lavender,mint,gold,rect,box,label,digits,button,icon}=art
+const canLeave=f=>f.native && f.supported && !f.removed
+
+function rankPanel(ctx,s){
+  const y=s.h/2, f=s.friends, showing=s.mode==='ranks'
+  const top=y-(showing?296:226), height=2*(y-top)
+  rect(ctx,0,0,400,s.h,'rgba(6,4,25,.84)')
+  box(ctx,24,top+6,352,height,16,'#090624')
+  box(ctx,24,top,352,height,16,'#8d72f2')
+  box(ctx,27,top+3,346,height-6,13,'#211b4a')
+  box(ctx,32,top+8,336,height-16,9,'#151230')
+  icon(ctx,'trophy',97,top+39,2.1)
+  label(ctx,'好友模拟榜',200,top+40,26,gold,'center','900')
+  label(ctx,'×',340,top+37,28,lavender)
+  const back=s.beforeRank==='end'?'返回结算':'返回首页'
+  if(showing){
+    label(ctx,'对手分数由游戏生成，不代表真实战绩',200,y-218,14,white)
+    if(f.status){
+      label(ctx,f.status,200,y-46,18,mint)
+      label(ctx,'不加入好友榜也能正常游戏',200,y-12,14,lavender)
+    }else f.draw(ctx,44,y-201)
+    button(ctx,s.beforeRank==='end'?'再来一局':'开始游戏',200,y+202,228,s.clock)
+    label(ctx,back,canLeave(f)?124:200,y+262,16,lavender)
+    if(canLeave(f))label(ctx,'退出好友榜',276,y+262,16,lavender)
+  }else if(s.mode==='leave'){
+    label(ctx,'确认退出好友模拟榜？',200,y-96,21,white)
+    label(ctx,'退出后会移除你在抖音云端的参与标记。',200,y-46,14,lavender)
+    label(ctx,'好友下次打开榜单时将看不到你的昵称。',200,y-17,14,lavender)
+    button(ctx,'确认退榜',200,y+61,228,s.clock,true)
+    label(ctx,'取消',200,y+151,18,white)
+  }else{
+    label(ctx,'对手分数由游戏生成，不代表真实战绩',200,y-131,15,mint)
+    label(ctx,'允许使用你和同玩好友的抖音昵称吗？',200,y-85,15,white)
+    label(ctx,'只有双方都加入，才会向彼此显示昵称。',200,y-59,15,white)
+    label(ctx,'抖音云端只保存参与标记，不上传分数。',200,y-18,14,lavender)
+    label(ctx,'可随时退出，不加入也能玩。',200,y+6,14,lavender)
+    button(ctx,'同意并查看',200,y+69,228,s.clock)
+    box(ctx,86,y+116,228,42,7,'#8672cd')
+    box(ctx,88,y+118,224,38,6,'#31295d')
+    label(ctx,s.startIntent?'直接开玩':'暂不加入',200,y+137,18,white)
+    if(canLeave(f))label(ctx,'已加入？退出好友榜',200,y+185,14,lavender)
+  }
+}
 
 function overlay(ctx,s) {
   const help=s.mode==='help', end=s.mode==='end'
@@ -1362,12 +1486,14 @@ function overlay(ctx,s) {
     label(ctx,r.awaitingReturn?'滑动接住一颗球过关':'滑动接球延长护环，漏掉最后一颗就结束',200,y+2,15,lavender)
   }
   button(ctx,end?'再来一局':'继续游戏',200,y+76,238,s.clock)
-  icon(ctx,'home',156,y+160,1.52,lavender)
-  label(ctx,'返回首页',214,y+161,17,lavender)
+  const split=end && s.friends
+  icon(ctx,'home',split?82:156,y+160,1.52,lavender)
+  label(ctx,'返回首页',split?140:214,y+161,17,lavender)
+  if(split)art.rankButton(ctx,273,y+160)
 }
 
 module.exports=function createGame(opts) {
-  const s={mode:'home',clock:0,round:null,best:opts.best||0,muted:!!opts.muted,homeTiles:pattern(0)}
+  const s={mode:'home',clock:0,round:null,best:opts.best||0,muted:!!opts.muted,homeTiles:pattern(0),friends:opts.friends}
   const audio=opts.audio
   const fx={sound:name=>audio.sfx(name),buzz:()=>opts.vibrate()}
   let pointer=false
@@ -1383,7 +1509,29 @@ module.exports=function createGame(opts) {
     if(s.round)s.round.setFloor(s.layout.floor)
   }
   function save(){ opts.save({best:s.best, muted:s.muted}) }
+  const inRank=()=>s.mode==='invite'||s.mode==='ranks'||s.mode==='leave'
+  function closeRank(){
+    s.friends.close()
+    s.mode=s.beforeRank
+  }
+  function showRank(){
+    s.mode='ranks'
+    s.friends.open(s.best)
+  }
+  function selectRank(startIntent=false){
+    if(!s.friends)return
+    s.beforeRank=s.mode
+    s.startIntent=startIntent
+    s.offered=true
+    if(s.friends.native && s.friends.supported)s.mode='invite'
+    else showRank()
+  }
+  function chooseGame(){
+    if(s.friends && s.friends.native && s.friends.supported && !s.offered)selectRank(true)
+    else start()
+  }
   function start(){
+    if(inRank())closeRank()
     s.round=new Round(s.layout.floor,fx,opts.random)
     s.record=false
     s.mode='playing'
@@ -1391,6 +1539,7 @@ module.exports=function createGame(opts) {
   }
   function suspend(){
     pointer=false
+    if(inRank())closeRank()
     if(s.mode==='playing'){s.mode='paused';audio.pause()}
   }
   function resume(){
@@ -1401,10 +1550,32 @@ module.exports=function createGame(opts) {
   function down(px,py){
     const x=(px-s.ox)/s.scale,y=(py-s.oy)/s.scale
     const near=(a,b,w=48,h=48)=>Math.abs(a-x)<=w*.5 && Math.abs(b-y)<=h*.5
-    if(s.mode==='home'){
+    const rel=s.h/2
+    if(inRank()){
+      const f=s.friends
+      if(near(340,rel-(s.mode==='ranks'?259:189))){closeRank();return}
+      if(s.mode==='invite'){
+        if(near(200,rel+69,238,70))showRank()
+        else if(near(200,rel+137,230,48)){
+          if(s.startIntent)start()
+          else closeRank()
+        }else if(canLeave(f) && near(200,rel+185,170,42))s.mode='leave'
+      }else if(s.mode==='leave'){
+        if(near(200,rel+61,238,70)){
+          s.mode='ranks'
+          f.leave()
+        }else if(near(200,rel+151,200,60))closeRank()
+      }else if(near(200,rel+202,238,70))start()
+      else if(near(canLeave(f)?124:200,rel+262,150,46))closeRank()
+      else if(canLeave(f) && near(276,rel+262,148,46)){
+        f.close()
+        s.mode='leave'
+      }else if(f.page && near(200,rel+142,312,40) && Math.abs(x-200)>46)f.page(x>200?1:-1)
+    }else if(s.mode==='home'){
       if(near(363,34))toggleMute()
       else if(near(310,34))s.mode='help'
-      else if(near(200,s.layout.btnY,264,75))start()
+      else if(near(219,34,126))selectRank()
+      else if(near(200,s.layout.btnY,264,75))chooseGame()
     } else if(s.mode==='help'){
       if(near(200,s.h/2+142,252,84) || Math.abs(y-s.h/2)>220) goHome()
     } else if(s.mode==='playing'){
@@ -1415,7 +1586,8 @@ module.exports=function createGame(opts) {
       if(near(200,s.h/2+76,254,74)){
         if(s.mode==='end')start()
         else resume()
-      } else if(near(200,s.h/2+160,175,55))goHome()
+      }else if(s.mode==='end' && s.friends && near(273,rel+160,130,55))selectRank()
+      else if(near(s.mode==='end'?131:200,rel+160,170,55))goHome()
     }
   }
   function move(px){
@@ -1424,13 +1596,19 @@ module.exports=function createGame(opts) {
   function up(){pointer=false}
   function key(k){
     if(k==='m'||k==='M'){toggleMute();return}
+    if(inRank()){
+      if(k==='Escape'||k==='r'||k==='R')closeRank()
+      else if((k===' '||k==='Enter') && s.mode==='ranks')start()
+      return
+    }
+    if((k==='r'||k==='R') && (s.mode==='home'||s.mode==='end'))selectRank()
     if(k==='Escape'){
       if(s.mode==='playing')suspend()
       else if(s.mode==='help')goHome()
       else if(s.mode==='paused')resume()
     }
     if(k===' '||k==='Enter'){
-      if(s.mode==='home'||s.mode==='end')start()
+      if(s.mode==='home'||s.mode==='end')chooseGame()
       else if(s.mode==='playing')suspend()
       else if(s.mode==='paused')resume()
       else goHome()
@@ -1456,9 +1634,10 @@ module.exports=function createGame(opts) {
     rect(ctx,0,0,s.w,s.height,'#121033')
     ctx.save()
     ctx.translate(s.ox,s.oy);ctx.scale(s.scale,s.scale)
-    if(s.mode==='home'||s.mode==='help')art.home(ctx,s)
+    if(s.mode==='home'||s.mode==='help'||inRank())art.home(ctx,s)
     else art.play(ctx,s)
-    if(s.mode!=='home' && s.mode!=='playing')overlay(ctx,s)
+    if(inRank())rankPanel(ctx,s)
+    else if(s.mode!=='home' && s.mode!=='playing')overlay(ctx,s)
     ctx.restore()
   }
   return {resize,frame,pointerDown:down,pointerMove:move,pointerUp:up,suspend,key,state:s}
@@ -1626,7 +1805,19 @@ function webMixer(){
   }
 }
 const audio=webMixer()
+// The standalone game has no Douyin login or social API.
+const practice=modules['./openData/board.js']
+let ranking=null
 const app=modules['./core.js']({
+  friends:{
+    open(best){ranking=practice.make(best)},
+    close(){ranking=null},
+    draw(ctx,x,y){
+      ctx.save();ctx.translate(x,y)
+      practice.render(ctx,ranking)
+      ctx.restore()
+    }
+  },
   best:Number(prefs.best)||0,muted:!!prefs.muted,audio,
   save:data=>{try{localStorage.setItem(keyName,JSON.stringify(data))}catch(_){}},
   vibrate:()=>{if(navigator.vibrate)navigator.vibrate(18)}
@@ -1663,7 +1854,7 @@ function onPointer(e){
 for(const evt of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(evt,onPointer)
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('keydown',e=>{
-  if(e.altKey || e.ctrlKey || e.metaKey || ![' ','Enter','m','M','ArrowLeft','ArrowRight','Escape'].includes(e.key))return
+  if(e.altKey || e.ctrlKey || e.metaKey || ![' ','Enter','m','M','r','R','ArrowLeft','ArrowRight','Escape'].includes(e.key))return
   e.preventDefault()
   if(!e.repeat || e.key.startsWith('Arrow')){ audio.init();app.key(e.key) }
 })
