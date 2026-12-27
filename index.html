@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>碎拍弹球 · Beat Burst</title>
+<title>碎拍弹球 · 主题闯关版</title>
 <meta name="description" content="左右滑动接球，击碎同色方块。接住金色技能让球分裂，保住最后一颗球，一直闯关！">
 <meta name="theme-color" content="#121033">
 <style>
@@ -22,141 +22,402 @@ body{display:grid;place-items:center;user-select:none;-webkit-user-select:none;-
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
-<main id="case"><canvas id="game" tabindex="0" aria-label="碎拍弹球。按空格开始或暂停，左右箭头移动挡板，接住掉落的金色技能。按 M 静音，按 R 查看好友模拟榜，按 Esc 返回。"></canvas></main>
+<main id="case"><canvas id="game" tabindex="0" aria-label="碎拍弹球。按空格开始或暂停，左右箭头移动挡板，接住掉落的金色技能。按 M 静音，按 R 查看本机排行榜，按 Esc 返回。"></canvas></main>
 <div id="insets"></div>
 <script>
 'use strict'
 ;(()=>{
 const modules={}
 function define(name,factory){const m={exports:{}};factory(m,k=>modules[k]);modules[name]=m.exports}
+define('./gallery.js',(module,require)=>{
+'use strict'
+// Graphic plates use a common 32 × 32 pixel grid. Each drawn pixel becomes
+// a solid single-colour brick. The centre slot is added by levels.js.
+const themes=[
+  {name:'萌宠乐团',short:'萌宠',tint:'#ff89be',edge:'#c14f96',bg:['#320f42','#24164c'],
+    names:['耳机小猫','奶油柴犬','泡泡兔','熊猫鼓手','橘子狐狸','小鸡合唱','困困熊','蓝耳考拉','甜甜仓鼠','摇滚小狮']},
+  {name:'蔚蓝海湾',short:'海洋',tint:'#4dffe4',edge:'#3185bc',bg:['#0b374e','#102448'],
+    names:['鲸鱼喷泉','珊瑚小丑鱼','珍珠贝','荧光水母','横行蟹','海盐冰棒','泡泡章鱼','海星派对','蓝帆远航','藏宝海岛']},
+  {name:'星际漫游',short:'太空',tint:'#ca9cff',edge:'#8566e8',bg:['#281654','#161842'],
+    names:['启航火箭','星环行星','月面漫步','探路机器','飞碟信号','流星愿望','天文望远镜','轨道卫星','弯月晚安','发光星门']},
+  {name:'霓虹都市',short:'城市',tint:'#ffc060',edge:'#c76166',bg:['#3e1640','#231740'],
+    names:['午夜街机','街角咖啡','信号灯','粉红巴士','高音磁带','云端大厦','单车道','星光摩天轮','天台音箱','通宵游戏厅']}
+]
+const N=32,K=11,W=12,P=1,O=3,Y=4,T=6,B=8,V=9
+function sprite(id,variant=0){
+  const a=new Int8Array(N*N).fill(-1)
+  function dot(x,y,c){x=Math.round(x);y=Math.round(y);if(x>=0&&y>=0&&x<N&&y<N)a[x+y*N]=c}
+  function rect(x,y,w,h,c){for(let j=0;j<h;j++)for(let i=0;i<w;i++)dot(x+i,y+j,c)}
+  function oval(x,y,w,h,c){
+    for(let i=Math.floor(-w);i<=w;i++)for(let j=Math.floor(-h);j<=h;j++)if((i/w)**2+(j/h)**2<=1.02)dot(x+i,y+j,c)
+  }
+  function box(x,y,w,h,c,r=2){
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(Math.min(i,w-1-i)+Math.min(j,h-1-j)>=r)dot(x+i,y+j,c)
+  }
+  function line(x,y,X,Z,c,s=1){
+    const n=Math.max(1,Math.abs(X-x),Math.abs(Z-y))
+    for(let j=0;j<=n;j++)rect(x+(X-x)*j/n,y+(Z-y)*j/n,s,s,c)
+  }
+  function poly(c,...p){
+    let lo=33,hi=0
+    for(let i=1;i<p.length;i+=2){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i])}
+    for(let y=lo;y<=hi;y++){
+      const xs=[]
+      for(let i=0;i<p.length;i+=2){
+        const j=(i+2)%p.length, y1=p[i+1],y2=p[j+1]
+        if((y1>y)!==(y2>y))xs.push(p[i]+(p[j]-p[i])*(y-y1)/(y2-y1))
+      }
+      xs.sort((a,b)=>a-b)
+      for(let i=0;i<xs.length;i+=2)line(Math.ceil(xs[i]),y,Math.floor(xs[i+1]),y,c)
+    }
+    for(let i=0;i<p.length;i+=2)line(p[i],p[i+1],p[(i+2)%p.length],p[(i+3)%p.length],c)
+  }
+  function disk(x,y,w,h,c,border=1){oval(x,y,w,h,K);oval(x,y,w-border,h-border,c)}
+  function edge(x,y,w,h,c,r=2){box(x,y,w,h,K,r);box(x+1,y+1,w-2,h-2,c,Math.max(0,r-1))}
+  function both(f){f(-1);f(1)}
+  function plus(x,y,c=Y){rect(x-1,y,3,1,c);rect(x,y-1,1,3,c)}
+  function eye(x,y){box(x-1,y-2,3,5,K,1);dot(x-1,y-1,W)}
+  function wink(x,y){rect(x-1,y,3,1,K);dot(x-1,y+1,K);dot(x+1,y+1,K)}
+  function face(x,y,g=5,cheeks=true){
+    both(d=>{eye(x+g*d,y);if(cheeks)rect(x+g*d+d-1,y+3,3,1,P)})
+    rect(x-1,y+2,3,1,K);dot(x-2,y+1,K);dot(x+2,y+1,K)
+  }
+  function heart(x,y,c){
+    oval(x-2,y,2,2,c);oval(x+2,y,2,2,c)
+    poly(c,x-4,y,x+4,y,x,y+5)
+  }
+  function star(x,y,r,c){
+    let m=[]
+    for(let k=0;k<10;k++){let d=r*(k%2?.51:1),a=Math.PI*(.2*k-.5);m.push(x+Math.round(d*Math.cos(a)),y+Math.round(d*Math.sin(a)))}
+    poly(c,...m)
+  }
+  function note(x,y,c){
+    rect(x,y-7,2,8,c);rect(x,y-7,5,2,c);dot(x+4,y-5,c)
+    oval(x-1,y,2,1.6,c)
+  }
+  function shine(x,y){rect(x,y,3,1,W);dot(x-1,y+1,W)}
+  function stripes(y){for(let n=0;n<3;n++){const x=4+n*9;rect(x,y,5,1,W);rect(x+4,y-1,3,1,W);dot(x+7,y,T)}}
+  if(id<=9){
+    const fur=[W,O,W,W,O,Y,O,V,Y,Y][id]
+    const cheek=[P,P,P,K,W,P,Y,P,O,P][id]
+    if(id===9){
+      for(let i=0;i<14;i++){
+        const a=i*Math.PI/7
+        disk(Math.round(16+10*Math.cos(a)),Math.round(16+10*Math.sin(a)),4,4,i%2?P:O)
+      }
+    }
+    if(id===5){
+      rect(14,3,3,7,O);line(15,7,20,4,O,2);line(16,7,11,5,O,2)
+      both(d=>{disk(16+d*11,21,3,5,O);disk(16+5*d,28,3,1.8,O)})
+      disk(16,17,12,11,Y);shine(11,10);eye(11,16);wink(21,16)
+      both(d=>rect(15+d*8,19,3,2,P));box(13,17,7,4,O,1);rect(14,19,5,1,K)
+    }else{
+      both(d=>{
+        const x=16+d*8
+        if([0,4].includes(id)){
+          poly(K,x+d*3,2,x-d*6,10,x+d*4,15)
+          poly(fur,x+d*2,4,x-d*4,10,x+d*3,13)
+          poly(P,x+d*1,7,x-d*2,10,x+d*2,12)
+        } else if(id===2){
+          edge(x-3,1,7,14,W,3);box(x-1,4,3,9,P,1)
+        } else if(id===1){
+          disk(x+d*2,10,4,6,O);oval(x+d*2,10,2,3,K)
+        } else if(id!==9){
+          disk(x+d*1,id===7?12:8,id===7?6:4,id===7?6:4.6,id===3?K:fur)
+          oval(x+d*1,id===7?12:8,id===7?4:2,id===7?4:2,id===3?V:P)
+        }
+      })
+      disk(16,17,12,10,fur)
+      if([1,4,8].includes(id)){
+        both(d=>oval(16+5*d,20,id===8?7:5,5,W));box(11,18,11,8,W,3)
+        if(id===4)poly(W,11,23,21,23,16,28)
+      }
+      if(id===3)both(d=>oval(16+d*5,16,4,4,K))
+      if(id===6||id===9)oval(16,20,5,4,W)
+      if(id===1||id===4)both(d=>rect(15+d*5,12,3,1,W))
+      if(id===7)oval(16,18,2,4,K)
+      both(d=>{
+        const x=16+d*5
+        if(id===8&&d>0||id===6)wink(x,16)
+        else eye(x,16)
+        if(cheek!==K)box(14+8*d,19,4,2,cheek,0)
+        if(id===0||id===2||id===8)disk(16+6*d,26,3,2,W)
+        if(id===3)rect(x-1,15,2,2,W)
+      })
+      if(id!==7){
+        rect(15,18,3,1,K);dot(16,19,K)
+        for(const x of [13,16,19])dot(x,20,K)
+        rect(14,21,2,1,K);rect(17,21,2,1,K)
+        if(id===2||id===8)rect(15,21,3,2,P)
+      }
+      if(id===3){
+        edge(9,23,15,7,P);rect(10,24,13,1,Y)
+        both(d=>{line(16+d*4,25,16+d*10,20,Y);oval(16+d*10,20,1.3,1.3,Y)})
+      }
+      if(id===1){rect(11,25,11,2,P);disk(16,28,2,2,Y);rect(16,27,1,2,W)}
+      if(id===6){box(7,5,18,5,B,1);rect(10,3,12,5,B);rect(13,2,6,2,B);rect(6,8,20,2,T);plus(16,5)}
+      if(id===0){
+        for(let a=0;a<Math.PI;a+=.03){
+          const x=16+Math.round(13*Math.cos(a)), y=16-Math.round(13*Math.sin(a))
+          oval(x,y,2,2,K);oval(x,y,1,1,V)
+        }
+        both(d=>{edge(14+d*13,13,5,10,B);rect(15+d*13,15,2,5,T)})
+        note(3,8,Y);plus(28,3,W)
+      }
+      if(id===7)both(d=>{rect(12+d*4,25,9,3,T);rect(13+d*4,25,4,2,B)})
+      if(id===9)star(16,6,3,W)
+    }
+  }else switch(id){
+    case 10:
+      poly(B,20,19,25,13,29,12,27,16,30,18,26,20)
+      disk(14,18,12,9,B);oval(14,22,10,4,T);oval(13,24,7,2,W)
+      eye(9,18);rect(5,21,3,1,P);wink(16,19)
+      box(18,20,5,4,V,1);shine(9,12)
+      line(13,9,13,5,T,2);line(13,5,9,3,T,2);line(14,5,18,2,W,2)
+      rect(7,5,2,2,W);rect(21,6,2,2,T);plus(26,7);stripes(28);break
+    case 11:
+      poly(K,20,14,29,9,29,23,20,18);poly(O,20,15,28,11,28,21,20,17)
+      poly(K,10,10,13,5,18,6,23,13);poly(P,12,10,14,6,18,7,21,12)
+      disk(13,16,11,8,O)
+      for(let y=10;y<=22;y++){const i=Math.floor(Math.abs(y-16)/2);rect(12-i,y,3,1,W);if(i<3)rect(19-i,y,2,1,W)}
+      eye(8,15);rect(5,18,3,1,K);box(15,17,4,4,P,1)
+      disk(4,7,2,2,T);plus(24,4);dot(6,3,W);break
+    case 12:
+      for(let x=5;x<30;x+=5){
+        disk(x,12+Math.round(Math.abs(x-16)*.44),4.2,7,P)
+        line(x,10+Math.round(Math.abs(x-16)*.44),16,24,W)
+      }
+      edge(5,20,24,8,V,3);rect(5,20,23,2,P);rect(11,26,12,2,P)
+      disk(16,18,7,7,W);oval(17,19,5,5,T);oval(15,16,3,3,W)
+      plus(6,7);plus(26,5,W);break
+    case 13:
+      for(let i=0;i<5;i++)for(let y=15;y<28-(i%3);y++){
+        const x=5+5*i+Math.round(1.45*Math.sin(y*.66+i))
+        rect(x,y,2,1,i%2?T:P)
+      }
+      disk(16,14,12,11,V);box(4,12,25,7,V,1);rect(6,15,21,3,P)
+      for(let i=0;i<4;i++)oval(7+6*i,18,3,2,T)
+      shine(11,7);face(16,12,5,false);break
+    case 14:
+      both(d=>{
+        for(let y=19;y<27;y+=3)line(16+6*d,y-1,16+11*d,y,P,2)
+        const x=16+11*d
+        line(x,12,x-3*d,19,O,2);disk(x,11,4,5,P);poly(K,x,11,x-1,5,x+2,6)
+        disk(16+5*d,12,3,3,W);rect(15+5*d,11,2,3,K)
+      })
+      edge(6,14,21,11,P,4);rect(10,23,13,1,O)
+      both(d=>rect(14+d*7,17,3,1,W));wink(16,19);rect(15,20,3,1,K);break
+    case 15:
+      edge(13,18,6,13,O);rect(14,24,2,5,Y)
+      edge(7,2,18,22,T,5);box(8,3,16,14,W,4)
+      for(let i=9;i<23;i+=5)oval(i+1,15,2,4,W)
+      face(16,11)
+      for(const [x,y,c] of [[12,8,P],[18,7,B],[15,5,Y],[21,9,T]])line(x,y,x+1,y-1,c)
+      plus(4,11);plus(28,17,W);break
+    case 16:
+      for(let i=0;i<5;i++){const x=5+i*5;disk(x,23+(i%2)*2,3,4,V);rect(x-1,24,2,1,T)}
+      disk(16,14,11,11,P);box(6,13,21,9,P,2);shine(11,7)
+      both(d=>{eye(16+6*d,14);rect(15+8*d,17,3,1,O)})
+      disk(16,18,3,2,Y);rect(15,18,3,1,K);plus(27,6);break
+    case 17:
+      star(16,16,15,K);star(16,16,13,Y);face(16,15,4)
+      plus(4,6,W);plus(28,24,T);dot(16,8,W);break
+    case 18:
+      rect(15,3,2,20,K);poly(W,13,5,13,19,3,19);poly(P,18,7,18,19,28,19)
+      poly(Y,17,3,17,7,24,5);poly(K,2,21,29,21,23,27,7,27)
+      poly(O,4,22,27,22,22,26,8,26);rect(9,23,13,2,Y);stripes(28);plus(5,10);break
+    case 19:
+      oval(15,25,14,4,Y);oval(16,24,11,3,O)
+      line(9,23,12,10,K,3);line(10,21,13,10,O)
+      poly(T,13,9,9,5,3,7,1,12,7,9,11,11);poly(T,12,10,18,5,23,6,26,11,21,9,15,12)
+      poly(T,11,10,5,12,4,18,7,16,9,13);poly(T,13,10,17,11,19,16,15,13)
+      disk(11,11,2,2,Y);disk(14,10,2,2,O)
+      edge(15,17,13,9,O);rect(16,20,11,2,Y);rect(20,20,3,4,K);plus(24,14);stripes(29);break
+    case 20:
+      poly(K,5,25,6,18,12,13,21,13,27,19,28,25,23,23,17,23,9,23)
+      poly(P,6,23,8,18,12,16,20,16,25,19,26,23,20,20,11,20)
+      poly(O,12,22,20,22,16,31);poly(Y,14,23,18,23,16,28)
+      poly(K,9,19,10,8,16,1,22,8,23,19,21,23,11,23)
+      poly(W,10,18,11,9,16,3,21,9,22,18,20,21,12,21)
+      poly(P,11,9,16,3,21,9);disk(16,14,4,4,B);oval(15,13,2,2,T);dot(14,12,W)
+      rect(11,20,11,2,P);plus(5,9);plus(27,5,W);break
+    case 21:
+      disk(16,15,11,11,V);oval(16,14,10,8,P);oval(12,10,6,5,O);shine(10,8)
+      for(let i=-14;i<=14;i++){
+        const y=Math.round(16-i*.43+4*Math.sqrt(1-(i/14)**2))
+        rect(16+i,y,1,4,K);rect(16+i,y+1,1,2,i>9||i<-8?Y:W)
+      }
+      plus(4,7,Y);plus(26,25,T);break
+    case 22:
+      both(d=>{edge(13+d*5,19,6,10,W);rect(13+d*5,26,6,2,T);edge(14+d*10,14-d*4,5,8,W)})
+      edge(9,15,15,10,W);rect(13,19,7,4,K);rect(14,20,2,2,P);rect(17,20,2,2,T)
+      disk(16,10,10,9,W);edge(9,5,15,12,B,4);box(10,6,13,8,K,2)
+      rect(11,12,11,2,V);shine(12,7);plus(27,3);break
+    case 23:
+      line(16,8,16,4,K,2);disk(16,3,2,2,P);edge(8,17,17,11,T)
+      both(d=>{edge(14+6*d,25,5,5,B);edge(14+12*d,15,5,8,B)})
+      edge(4,7,25,14,T,4);edge(6,9,21,9,K);both(d=>rect(15+5*d,11,2,4,Y))
+      rect(14,15,5,1,W);rect(14,23,5,2,P);break
+    case 24:
+      poly(T,11,18,21,18,26,29,6,29);disk(16,12,10,9,T);oval(16,13,6,6,V)
+      rect(14,7,5,3,V);both(d=>rect(15+d*3,10,2,3,W))
+      disk(16,17,15,5,B);oval(16,16,13,2.5,V);for(let x=6;x<=26;x+=5)rect(x,17,2,2,Y)
+      plus(4,6);plus(27,8,W);break
+    case 25:
+      for(let k=0;k<3;k++)poly([P,O,Y][k],5+k*4,18+k*3,17+k*4,4+k*3,28,4,14+k*3,26)
+      star(11,20,11,K);star(11,20,9,Y);face(11,20,3,false)
+      plus(6,6,W);plus(24,24,T);break
+    case 26:
+      line(14,16,6,28,K,2);line(15,16,22,28,K,2);line(15,18,15,28,O)
+      poly(K,3,16,22,4,28,13,7,21);poly(V,5,16,22,6,26,12,7,19)
+      line(19,6,23,13,T,2);line(7,14,9,18,Y,2);line(22,4,27,12,P,2)
+      plus(5,8);plus(27,20,W);break
+    case 27:
+      both(d=>{const x=d>0?22:1;edge(x,9,9,14,B,1)
+        rect(x+4,10,1,12,T);for(let y=13;y<22;y+=4)rect(x+1,y,7,1,T)})
+      edge(10,10,12,12,W);rect(12,13,8,5,O);rect(14,14,3,2,Y)
+      line(15,6,15,10,K,2);box(10,2,12,6,T,2)
+      rect(10,2,12,1,K);plus(26,26);line(15,22,15,28,W,2);break
+    case 28:
+      oval(14,16,12,13,K);oval(14,16,11,12,Y)
+      oval(20,12,10,11,K);oval(21,11,10,11,-1)
+      wink(8,17);rect(7,20,3,1,P);star(22,10,6,W);plus(25,22,T);shine(7,11);break
+    case 29:
+      disk(16,16,15,15,V);disk(16,16,12,12,T);disk(16,16,10,10,K)
+      star(16,16,9,Y);star(16,16,5,W)
+      both(d=>{rect(15+d*13,15,3,3,P);rect(15,15+d*13,3,3,P)});break
+    case 30:
+      edge(6,2,21,28,P);rect(8,4,17,3,Y)
+      edge(8,8,17,12,V,1);box(10,9,13,9,K,1)
+      heart(16,12,T);rect(9,21,15,1,W);rect(11,19,2,3,K);rect(10,18,4,2,O)
+      rect(19,20,2,1,K);rect(22,20,2,1,K)
+      edge(10,23,13,6,V,1);rect(15,25,4,1,Y);plus(3,11);plus(29,18,T);break
+    case 31:
+      disk(24,18,6,6,W);oval(24,18,3,3,K);edge(4,10,20,16,W,4);rect(5,13,18,5,O)
+      oval(14,11,9,3,K);oval(14,11,8,2,O);line(11,12,14,10,W);dot(15,11,W);dot(16,10,W)
+      heart(14,18,P);rect(2,26,27,2,T)
+      for(const x of [9,16])for(let y=2;y<7;y++)rect(x+Math.round(Math.sin(y)),y,2,1,W)
+      break
+    case 32:
+      edge(13,3,6,28,B);edge(8,1,16,28,K,3)
+      for(let i=0;i<3;i++){
+        const y=7+8*i;disk(16,y,4,4,[P,Y,T][i]);dot(15,y-1,W)
+        both(d=>poly(V,16+7*d,y-3,16+12*d,y-3,16+7*d,y+2))
+      }break
+    case 33:
+      edge(4,4,24,24,P,4);rect(9,6,14,2,Y);edge(6,9,20,10,B)
+      rect(15,10,2,8,K);line(8,14,11,11,W);line(18,15,22,11,T)
+      both(d=>{disk(16+7*d,22,3,3,Y);edge(13+7*d,26,6,4,K,1)})
+      rect(13,23,6,2,W);rect(3,26,26,2,T);break
+    case 34:
+      edge(1,6,30,21,V,3);edge(3,8,26,12,P,2);edge(5,10,22,8,K)
+      both(d=>{disk(16+7*d,14,3,3,W);rect(15+7*d,13,3,3,B)})
+      rect(13,13,6,2,T);poly(K,9,21,23,21,26,25,6,25);rect(10,23,12,1,T)
+      note(25,7,Y);plus(6,3,W);break
+    case 35:
+      for(const [x,y,w,c] of [[1,16,6,B],[24,13,7,V],[7,8,9,V],[16,5,8,B]]){
+        edge(x,y,w,29-y,c,1)
+        for(let j=y+2;j<27;j+=3)for(let i=x+2;i<x+w-1;i+=3)rect(i,j,1,2,(i*j)%5?Y:T)
+      }
+      rect(19,1,2,4,W);dot(19,0,P);oval(6,5,3,3,Y)
+      rect(1,28,30,2,K);rect(5,29,6,1,P);rect(19,29,7,1,T);break
+    case 36:
+      both(d=>{disk(d>0?25:6,21,6,6,W);oval(d>0?25:6,21,4.5,4.5,K)})
+      for(const [x,y,X,Z] of [[6,21,11,12],[11,12,21,12],[11,12,15,21],[6,21,15,21],[15,21,21,12],[20,7,25,21]])line(x,y,X,Z,T,2)
+      rect(18,7,6,2,W);rect(8,10,6,2,P);plus(6,6,Y);plus(27,11);break
+    case 37:
+      disk(16,14,12,12,K);oval(16,14,11,11,V);oval(16,14,9,9,K)
+      for(let i=0;i<8;i++){
+        const x=16+Math.round(Math.cos(i*Math.PI*.25)*12),y=14+Math.round(Math.sin(i*Math.PI*.25)*12)
+        line(16,14,x,y,T);edge(x-2,y-2,5,5,[P,O,Y,T][i%4],1)
+      }
+      line(16,14,8,29,W,2);line(16,14,23,29,W,2);disk(16,14,4,4,P)
+      rect(6,29,21,2,K);break
+    case 38:
+      edge(7,1,18,30,K);edge(9,3,14,9,B);disk(16,7,4,4,T);oval(16,7,2,2,K)
+      disk(16,20,8,8,V);disk(16,20,5,5,P);disk(16,20,3,3,K);dot(15,19,W)
+      note(3,14,O);note(28,10,Y);plus(28,23,T);break
+    case 39:
+      edge(1,10,30,19,B,2);rect(2,13,28,4,V)
+      for(let i=3;i<29;i+=5){box(i,13,4,6,P,1);rect(i+1,14,2,4,Y)}
+      edge(11,18,10,11,K,1);rect(12,20,3,6,T);rect(17,20,3,6,T)
+      both(d=>{rect(14+d*11,21,5,5,K);rect(15+d*11,22,3,2,W)})
+      edge(6,2,21,11,K);star(11,7,4,Y);heart(21,6,P);break
+  }
+  // A one-tile edge separates light foreground details from the backdrop.
+  const result=a.slice()
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    let i=y*N+x
+    if(a[i]<0&&((x>0&&a[i-1]>-1)||(x<31&&a[i+1]>-1)||a[i+32]>-1||a[i-32]>-1))result[i]=K
+  }
+  return result
+}
+const plates=[]
+function picture(id){return plates[id]||(plates[id]=sprite(id))}
+module.exports={themes,picture}
+
+})
 define('./levels.js',(module,require)=>{
 'use strict'
-// Each pixel is a real destructible tile. Colour indices are shared with art.js.
-const COLS = 43, ROWS = 39, LEFT = 14, RIGHT = 386
-const CELL = (RIGHT-LEFT)/COLS
-const HEIGHT = CELL*ROWS
-const MIDDLE = (COLS-1)/2
-const WALL_FRACTION = .65
-// All gameplay pixels use exact matches, including the cat's outlines.
-// Flatten decorative shading to a small set of easily distinguished hues.
-const COLORS = [1,3,4,6,8,9,11,12]
-const swatch = [1,1,1,3,4,6,6,8,8,9,9,11,12,12,8,1,11]
-// Keep a whole column open and fit almost-square bricks to the current screen.
-const rowsFor = floor => Math.max(ROWS,Math.round(floor*WALL_FRACTION/CELL))
-const ink = {
-  '#': 11, W: 12, s: 13, b: 14, p: 1, l: 2, t: 6, v: 9, V: 10, o: 3, y: 4,
-  r: 0, g: 5, a: 7, B: 8, m: 15, k: 16
+const {picture,themes}=require('./gallery.js')
+const COLS=43, ROWS=39, LEFT=14, RIGHT=386
+const CELL=(RIGHT-LEFT)/COLS, HEIGHT=CELL*ROWS, MIDDLE=21, WALL_FRACTION=.65
+const COLORS=[1,3,4,6,8,9,11,12]
+const rowsFor=floor=>Math.max(ROWS,Math.round(floor*WALL_FRACTION/CELL))
+const bands=[
+  [1,1,3,4,6,8,8,9,9],[8,9,1,3,4,6,6,8,9],
+  [9,8,6,8,9,1,3,1,9],[1,3,4,3,1,9,8,6,9]
+]
+function level(n){
+  const id=n%40, chapter=Math.floor(id/10), index=id%10
+  const theme=themes[chapter]
+  return {id,chapter,index,theme,name:theme.names[index],number:index+1}
 }
-// Headphones, paws and the little pink nose are all part of the playing field.
-const kitty = [
-'.......#######.......',
-'.....##VvvvvvV##.....',
-'....#VvvtttttvvV#....',
-'...##v#########v##...',
-'...###.........###...',
-'...#W##.......##W#...',
-'...#Wp#########pW#...',
-'..##WlpWWWWWWWplW##..',
-'.#v#WWWWWWWWWWWWW#v#.',
-'##v#WWWWWWWWWWWWW#v##',
-'#t#WWW##WWWWWW##WWW#t#',
-'#t#WWW#kWWWWWW#kWWW#t#',
-'#a#WllWWWW##WWWWllW#a#',
-'#B#WppWW#W##W#WWppW#B#',
-'##v#WWWWW#WW#WWWWW#v##',
-'.##V#sWWWWWWWWWWs#V##.',
-'...###ssWWWWWWss###...',
-'....#WWW########WWW#....',
-'....#WsW#......#WsW#....',
-'.....###........###.....'
-]
-const heart = [
-'..#####.....#####..',
-'.#lllll#...#lllll#.',
-'#lWWllpp#.#lllllpp#',
-'#lWllpppp#llpppppp#',
-'#lllpppppppppppppr#',
-'#lpppppppppppppprr#',
-'#pppppppppppppprrm#',
-'.#pppppppppppprrm#.',
-'..#pppppppppprrm#..',
-'...#pppppppprrm#...',
-'....#pppppprrm#....',
-'.....#pppprrm#.....',
-'......#pprrm#......',
-'.......#rrm#.......',
-'........#m#........',
-'.........#.........']
-const bot = [
-'........###........',
-'.......#lyp#.......',
-'........###........',
-'.........#.........',
-'...#############...',
-'..#ggggggggggggg#..',
-'.#ggttttttttttttt#.',
-'.#gt############t#.',
-'##gt#kkkWkkkWkk#t##',
-'#Bgt#kkkWkkkWkk#tB#',
-'#Bgt#kkkkkkkkkk#tB#',
-'##gt############t##',
-'.#ttttttttttttttt#.',
-'..#aaaaa###aaaaa#..',
-'...#####...#####...',
-'....#BB#...#BB#....',
-'...#ttt#...#ttt#...',
-'...#####...#####...']
-const star = [
-'.........#.........',
-'........#y#........',
-'.......#yWy#.......',
-'.......#yWy#.......',
-'......#yWWyy#......',
-'.######yyyyy######.',
-'#yyWWyyyyyyyyyyyyo#',
-'.#yyyyyyyyyyyyyyo#.',
-'..#yyy##yyy##yyo#..',
-'...#yy##yyy##yo#...',
-'....#yyyyyyyyo#....',
-'....#yppyyyppo#....',
-'...#yyyyyyyyyyo#...',
-'...#yyyyoooyyyo#...',
-'..#yyyoo###oyyyo#..',
-'..#yyo##...##oyo#..',
-'..#oo#.......#oo#..',
-'...##.........##...']
-const pictures = [kitty, heart, bot, star]
-const schemes = [
-  [0,1,2,3,4,5,6,7,8,9,10],
-  [10,9,8,7,6,5,4,3,2,1,0],
-  [1,10,9,8,7,6,5,4,3,0,1],
-  [7,8,9,10,1,0,3,4,5,6,7]
-]
-function pattern(wave,rows=ROWS) {
-  const colors = [], key = wave % pictures.length, pic = pictures[key]
-  for (let r=0; r<rows; r++) {
-    const y=Math.floor((r-(rows-1)/2)/1.4+pic.length/2)
-    const row=pic[y]||''
-    for (let c=0; c<COLS; c++) {
-      if(c===MIDDLE) { colors.push(-1); continue }
-      const dx=Math.abs(c-MIDDLE)
-      const i=c<21?Math.floor(row.length/2-dx/1.4):
-        row.length-1-Math.floor(row.length/2-dx/1.4)
-      const ch = row[i]
-      const offset= key===0 ? Math.floor((21-dx)/3) : key===1 ? Math.floor(dx/3) :
-        key===2 ? Math.floor((c%14)/3) : Math.floor(dx/3)
-      const band=Math.min(10,Math.floor((r+offset)*11/(rows+7)))
-      colors.push(swatch[ch && ch!=='.' ? ink[ch] : schemes[key][band]])
-    }
+function pattern(n,rows=ROWS,variant=0){
+  const {id,chapter,index}=level(n), colors=[], plate=picture(id)
+  const v=variant+Math.floor(n/40)
+  const band=bands[chapter]
+  const unit=Math.min(1.1,(rows-5)/32)
+  for(let r=0;r<rows;r++)for(let c=0;c<COLS;c++){
+    if(c===MIDDLE){colors.push(-1);continue}
+    const x=(c<MIDDLE?c:c-1)-20.5, dx=Math.abs(x)
+    const tx=Math.floor(x/unit+16),ty=Math.floor((r-(rows-1)/2)/unit+16)
+    const ch=tx>=0&&tx<32&&ty>=0&&ty<32?plate[ty*32+tx]:-1
+    const design=(index+v)%6
+    let bend=design===0?(20-dx)*.32:design===1?dx*.46:
+      design===2?3+Math.sin(x*.24)*3:design===3?(x+21)*.26:
+      design===4?(Math.floor(dx/4)%2)*3:dx*dx*.015
+    if(v) bend+=1.5*Math.cos((c+v)*.58)
+    const strip=Math.floor((r+bend)*(9+Math.min(3,Math.floor(index/3)))/(rows+7))
+    const col=band[((strip+Math.floor(index/2)+v)%9+9)%9]
+    // The purple bottom row is the first impact for every theme.
+    colors.push(r===rows-1?9:ch>=0?ch:col)
   }
   return colors
 }
-module.exports = {COLORS, COLS, ROWS, LEFT, RIGHT, CELL, HEIGHT, MIDDLE, WALL_FRACTION, rowsFor, pattern}
+function randomStream(seed){
+  let n=seed>>>0
+  function next(){n=(Math.imul(1664525,n)+1013904223)>>>0;return n/4294967296}
+  next.state=()=>n
+  return next
+}
+function dayKey(date=Date.now()){
+  // Same reset instant for everyone even when a device travels abroad.
+  return new Date(Number(date)+8*3600000).toISOString().slice(0,10)
+}
+function challenge(day){
+  const serial=Math.floor(Date.parse(day+'T00:00:00Z')/86400000)
+  const rng=randomStream(Math.imul(serial,7309733))
+  const first=((serial*13+11)%40+40)%40
+  const stages=[first,(first+11+Math.floor(rng()*5))%40,(first+25+Math.floor(rng()*4))%40]
+  return {day,stages,variant:1+Math.floor(rng()*53),seed:Math.floor(rng()*4294967296)}
+}
+module.exports={COLORS,COLS,ROWS,LEFT,RIGHT,CELL,HEIGHT,MIDDLE,WALL_FRACTION,rowsFor,pattern,level,themes,dayKey,challenge,randomStream}
 
 })
 define('./round.js',(module,require)=>{
 'use strict'
-const {COLORS, COLS, CELL, LEFT, RIGHT, WALL_FRACTION, rowsFor, pattern} = require('./levels.js')
+const {COLORS, COLS, CELL, LEFT, RIGHT, WALL_FRACTION, rowsFor, pattern, level, randomStream} = require('./levels.js')
 const MID=(LEFT+RIGHT)/2
 // A threshold only *drops* a pickup. No clock or music event levels up a ball.
 const skills = [
@@ -188,7 +449,15 @@ function ball(x,y,angle,color,changeAt) {
   return b
 }
 class Round {
-  constructor(floor, effects, random=Math.random) {
+  constructor(floor, effects, random=Math.random, opt={}) {
+    this.daily=opt.daily||null
+    this.startLevel=this.daily?this.daily.stages[0]:opt.start||0
+    this.finished=false
+    this.cleared=[]
+    this.goalStart={hits:0,collect:0,broken:0}
+    this.waveCombo=0
+    this.waveActive=0
+    this.visual=randomStream(opt.effectsSeed||13579)
     this.random=random
     this.rows=rowsFor(floor)
     this.total=this.rows*(COLS-1)
@@ -201,9 +470,9 @@ class Round {
     this.frames=0
     this.elapsed=0
     this.phase=0
-    this.tiles=pattern(0,this.rows)
     this.left=this.total
     this.wave=0
+    this.tiles=this.makeWall()
     this.inlets=0
     this.wavesCleared=0
     this.combo=0
@@ -215,6 +484,7 @@ class Round {
     this.moveAnchor=200
     this.lastMove=-10
     this.lastSave=-10
+    this.passiveHits=0
     this.guardCatches=0
     this.guardLeft=0
     this.padGlow=0
@@ -224,6 +494,7 @@ class Round {
     this.finishHits=null
     this.nextExit=0
     this.peakBalls=1
+    this.revived=false
     this.lost=0
     this.particles=[]
     this.rings=[]
@@ -244,6 +515,22 @@ class Round {
     this.hits=0
     this.banner=null
     this.hitQueue=0
+  }
+  get stage(){return this.daily?this.daily.stages[this.wave]:(this.startLevel+this.wave)%40}
+  makeWall(){
+    const index=this.daily?this.stage:this.startLevel+this.wave
+    return pattern(index,this.rows,this.daily?this.daily.variant:0)
+  }
+  get goal(){
+    const {chapter,index}=level(this.stage)
+    const hard=Math.min(3,Math.floor(this.wave/10))
+    const [title,amount,need]=[
+      ['主动接球',this.waveActive,3+Math.floor(index/2)+hard],
+      ['接技能',this.collected-this.goalStart.collect,2+Math.floor(index/4)],
+      ['单关连击',this.waveCombo,180+index*45+hard*40],
+      ['接回弹球',this.hits-this.goalStart.hits,5+index+hard*2]
+    ][chapter]
+    return {title,amount,need,done:amount>=need}
   }
   cy(i) { return this.cellH*(Math.floor(i/COLS)+.5) }
   setFloor(floor) {
@@ -285,9 +572,9 @@ class Round {
     const x=cx(i),y=this.cy(i)
     const n=this.particles.length<100?5:2
     for(let j=0;j<n && this.particles.length<290;j++) {
-      const a=Math.random()*Math.PI*2, v=45+Math.random()*168
+      const a=this.visual()*Math.PI*2, v=45+this.visual()*168
       this.particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-57,
-        age:0,life:.23+Math.random()*.32,size:1.5+Math.random()*4,color})
+        age:0,life:.23+this.visual()*.32,size:1.5+this.visual()*4,color})
     }
   }
   recolor(b) {
@@ -316,6 +603,8 @@ class Round {
   get awaitingReturn(){ return this.left===0 && !this.pendingWave }
   completeWave(){
     if(!this.awaitingReturn)return
+    const star=this.goal.done
+    this.cleared.push({id:this.stage,star})
     this.wavesCleared++
     this.score+=1500
     this.ring(200,160,4,265)
@@ -330,6 +619,7 @@ class Round {
     this.broken++
     this.combo=this.time-this.lastBreak<1.15 ? this.combo+1 : 1
     this.bestCombo=Math.max(this.bestCombo,this.combo)
+    this.waveCombo=Math.max(this.waveCombo,Math.min(this.combo,this.broken-this.goalStart.broken))
     this.score+=multiplier*(10+Math.min(10,Math.floor(this.combo/40))*2)
     this.lastBreak=this.time
     if(this.particles.length<235 || (i+this.frames)%5===1) this.burst(i,color)
@@ -344,7 +634,7 @@ class Round {
       const bonus=this.phase===maxLevel && this.balls.length>refillAt
       const amount=skills[level].balls-this.balls.length
       this.drop={x:cx(i),y:this.cy(i),age:0,level,bonus,amount,color:bonus?this.boltColor():color,
-        vy:(this.floor-20-this.cy(i))/(this.phase===0?2.8:this.phase<3?1.6:1.3)}
+        vy:(this.floor-20-this.cy(i))/(this.phase===0?2.55:this.phase<3?1.6:1.3)}
       this.ring(cx(i),this.cy(i),4,58)
       this.sinceDrop=0
     }
@@ -360,6 +650,13 @@ class Round {
   moveDrop(){
     const d=this.drop
     d.age+=tick
+    // Let the first split hover for one last return before it falls out.
+    // It never moves sideways or awards anything on a missed catch.
+    if(!this.phase&&!this.missed&&this.hits&&d.y>=this.floor-25&&d.y<this.floor-21&&
+       (d.wait||0)<1.28&&Math.abs(d.x-this.paddle)>58){
+      d.wait=(d.wait||0)+tick
+      return
+    }
     d.y+=d.vy*tick
     if(d.y>=this.floor-28 && d.y<=this.floor+2 && Math.abs(d.x-this.paddle)<=58) {
       this.collect(d)
@@ -405,8 +702,10 @@ class Round {
       if(y<this.height){
         b.inside=true
         b.enteredAt=this.time
-      }else if(i===Math.floor(n/2) && this.hasChannel()){
-        direct(b,Math.atan2(MID-x,Math.max(1,y-this.height-3)))
+      }else if(i===Math.floor(n/2) && this.hasChannel() && y>this.height+CELL*2){
+        // A parent just grazing the bottom row must not fire a child along
+        // a near-horizontal path that takes minutes to return.
+        direct(b,clamp(Math.atan2(MID-x,y-this.height-3),-1.12,1.12))
       }
       b.charge=1
       this.startGuard(b,i,true)
@@ -414,6 +713,24 @@ class Round {
       if(i<5)this.ring(x,y,b.color,32)
     }
     this.peakBalls=Math.max(this.peakBalls,this.balls.length)
+  }
+  canRevive(){
+    return !this.daily && !this.revived && this.time>=8 && this.phase>=1 && this.balls.length===0
+  }
+  revive(){
+    if(!this.canRevive())return false
+    this.revived=true
+    // Re-serve with the earned skill level, no hit, score or free level.
+    this.elapsed=this.time
+    this.lastSave=this.lastMove=-10
+    this.paddle=this.target=this.moveAnchor=200
+    this.drop=null
+    this.banner=null
+    this.rate=this.energy=this.combo=this.hitQueue=0
+    this.lastBreak=-10
+    if(this.left>0 && this.left<=finishAt)this.finishHits=this.hits+1
+    this.split(8)
+    return true
   }
   collect(d) {
     this.collected++
@@ -443,7 +760,12 @@ class Round {
     this.moveAnchor=this.target
     this.finishHits=null
     this.lightning=null
-    this.tiles=pattern(++this.wave,this.rows)
+    if(this.daily&&this.wavesCleared>=this.daily.stages.length){this.finished=true;return}
+    this.wave++
+    this.tiles=this.makeWall()
+    this.passiveHits=0
+    this.waveActive=this.waveCombo=0
+    this.goalStart={hits:this.hits,collect:this.collected,broken:this.broken}
     this.left=this.total
     const count=this.balls.length
     this.balls.forEach((b,i)=>{
@@ -458,7 +780,7 @@ class Round {
       b.trail=[]
     })
     this.padGlow=1
-    this.banner={at:this.time,label:'第 '+(this.wave+1)+' 关'}
+    this.banner={at:this.time,label:level(this.stage).name}
   }
   collide(b,r) {
     const c0=column(b.x-r), c1=column(b.x+r)
@@ -515,6 +837,10 @@ class Round {
   speedFor(b) {
     const speed=this.phase===0 && this.hits===0 ? 315 : skills[this.phase].speed
     const normal=speed*(b.charge>0?1.24:1)
+    // Only slow a returning starter ball while the first gold pickup is
+    // falling. The player still needs to catch both objects with the bat.
+    if(!this.phase&&this.hits&&this.drop&&!this.missed&&b.dy>0&&b.y>this.height)
+      return Math.min(normal,220)
     if(!this.phase || b.dy<=0 || b.y<this.height+radiusFor(this.phase))return normal
     return Math.min(normal,(this.floor-16-this.height)/(this.balls.length<=3?.63:.43))
   }
@@ -624,12 +950,22 @@ class Round {
         // A perfectly vertical volley must not park above a stationary bat.
         angle=.16*Math.sign(angle||MID-b.x||1)
       }
+      // Repeated, perfectly identical impacts on an idle bat can form a
+      // stable orbit even if a few blocks remain. Add a small alternating
+      // spin on impact. Never move a free ball or aim towards a brick.
+      if((this.awaitingReturn||this.balls.length===1)&&this.time-this.lastMove>moveWindow){
+        if(++this.passiveHits>=2){
+          const kick=.097+(this.passiveHits%3)*.029
+          angle=clamp(angle+(this.passiveHits%2?-kick:kick),-1.14,1.14)
+        }
+      }else this.passiveHits=0
       direct(b,angle)
       b.charge=1
       this.padGlow=1
       this.hits++
       if(this.time-this.lastMove<=moveWindow){
         this.lastSave=this.time
+        this.waveActive++
         if(this.awaitingReturn)this.completeWave()
         else if(this.phase>0 && this.left>0){
           this.startGuard(b,++this.guardCatches,false)
@@ -648,7 +984,7 @@ class Round {
     this.frames++
     this.time=this.frames*tick
     this.paddle=mix(this.paddle,this.target,.16)
-    if(this.pendingWave && this.time>=this.pendingWave) this.nextWave()
+    if(this.pendingWave && this.time>=this.pendingWave){this.nextWave();if(this.finished)return}
     const catchesBefore=this.guardCatches
     let kept=0
     for(let i=0;i<this.balls.length;i++) {
@@ -702,7 +1038,7 @@ class Round {
   advance(dt) {
     this.elapsed+=dt
     const goal=Math.round(this.elapsed*180)
-    while(this.frames<goal && this.balls.length) this.step()
+    while(this.frames<goal && this.balls.length && !this.finished) this.step()
     this.flash=Math.max(0,this.flash-dt*.9)
     this.shake=Math.max(0,this.shake-dt*19)
     this.padGlow=Math.max(0,this.padGlow-dt*4.5)
@@ -730,7 +1066,7 @@ module.exports={ Round, skills, clamp, guardMax }
 })
 define('./art.js',(module,require)=>{
 'use strict'
-const {COLORS,COLS,ROWS,CELL,LEFT,RIGHT,HEIGHT}=require('./levels.js')
+const {COLORS,COLS,ROWS,CELL,LEFT,RIGHT,HEIGHT,level}=require('./levels.js')
 const {clamp,guardMax}=require('./round.js')
 const dark='#0b0925', white='#fffdf6', gold='#ffdd58', mint='#52ffe8', lavender='#bbb5f4'
 const palette=[
@@ -944,16 +1280,6 @@ function smallButton(ctx,key,x,y){
   rect(ctx,x-11,y-18.5,22,1.5,'#948ee2')
   icon(ctx,key,x,y,key==='help'?1.76:1.73)
 }
-function rankButton(ctx,x,y){
-  box(ctx,x-62,y-20,124,43,7,'#090725')
-  box(ctx,x-61,y-20,122,40,6,'#7962ce')
-  box(ctx,x-59,y-18,118,36,5,'#302660')
-  rect(ctx,x-50,y-18,100,1.5,'#a08fea')
-  rect(ctx,x-51,y-1,5,10,mint)
-  rect(ctx,x-44,y-9,5,18,gold)
-  rect(ctx,x-37,y-5,5,14,'#ff7cad')
-  label(ctx,'好友模拟榜',x+12,y+1,15,white)
-}
 function button(ctx,title,x,y,w,t,secondary=false) {
   const top=y-30, left=x-w/2
   box(ctx,left-4,top-4,w+8,74,13,'#090622')
@@ -1025,94 +1351,140 @@ function tiles(ctx,colors,t,home,height=HEIGHT){
     }
   }
 }
-function paddle(ctx,x,y,heat=0) {
-  tint(ctx,x,y,68,'rgba(39,221,252,'+(.15+.44*heat)+')')
+function paddle(ctx,x,y,heat=0,look=0) {
+  if(look===true)look=5
+  const style=[
+    ['#40efe1','#267fb9','#7dfff8','#1cc3c7'],['#ff7ebc','#a53789','#ffc0d4','#ff528e'],
+    ['#ff9865','#c73a5b','#ffe27a','#ff4b5b'],['#dfeaff','#5c5dc0','#808ff9','#695ae1'],
+    ['#bb6cff','#4f36ca','#56effd','#ff57d0'],[gold,'#c96b2e','#fff194','#f7a31e']
+  ][look||0]
+  tint(ctx,x,y,64,style[0]+Math.round(43+heat*83).toString(16))
   box(ctx,x-45,y-2,90,18,5,'#0b0826')
-  box(ctx,x-43,y,86,14,4,'#267fb9')
-  box(ctx,x-43,y,86,11,4,'#40efe1')
-  rect(ctx,x-37,y,74,3,'#deffff')
-  rect(ctx,x-31,y+3,62,4,'#7dfff8')
+  box(ctx,x-43,y,86,14,4,style[1])
+  box(ctx,x-43,y,86,11,4,style[0])
+  rect(ctx,x-37,y,74,3,white)
+  rect(ctx,x-31,y+3,62,4,style[2])
   for(const d of [-1,1]){
     const a=x+d*34
-    rect(ctx,a-3,y+3,5,8,'#2789b9')
-    rect(ctx,a-3,y,5,3,'#9acaff')
+    rect(ctx,a-3,y+3,5,8,style[1])
+    rect(ctx,a-3,y,5,3,white)
+    if(look===1)sparkle(ctx,x+d*24,y+5,1.15,white)
+    if(look===3)for(let i=0;i<4;i++)rect(ctx,x+d*(27-i*3)-1,y+1+i,3,6,style[1])
+    if(look===4)for(let i=0;i<4;i++)rect(ctx,x+d*(12+i*5)-1,y+6,3,3,style[3])
   }
-  rect(ctx,x-9,y+6,18,2,'#1cc3c7')
+  rect(ctx,x-9,y+6,18,2,style[3])
+  if(look===5)sparkle(ctx,x+26,y+2,1.5,white)
 }
-function idle(ctx,t,y1,y2) {
-  const color=palette[COLORS[Math.floor(t*1.26)%COLORS.length]][0]
-  const pos=u=>[200+99*Math.sin(u*2.72),y1+(y2-y1)*Math.abs(Math.cos(u*2.72))]
-  for(let n=10;n>0;n--){
-    const [x,y]=pos(t-.022*n)
-    ctx.globalAlpha=.76-n*.07
-    circle(ctx,x,y,4.5-n*.4,color)
+function head(ctx,x,y,r,color,look){
+  if(look===1){
+    for(let i=1;i>=0;i--){
+      const a=r*1.24+i*1.28
+      poly(ctx,[x,y-a,x+a,y,x,y+a,x-a,y],i?white:color)
+    }
+  }else if(look===3){
+    sparkle(ctx,x,y,r*.59,white);sparkle(ctx,x,y,r*.48,color)
+    circle(ctx,x,y,.72*r,color)
+  }else{
+    circle(ctx,x,y,r+1.05,white)
+    circle(ctx,x,y,r+.12,color)
+    if(look===2)circle(ctx,x,y,r*.48,dark)
+    if(look===4){
+      for(const d of [-1,0,1]){
+        const xx=x+d*.91*r,yy=y-r*(1.48-.4*Math.abs(d))
+        circle(ctx,xx,yy,.44*r,white);circle(ctx,xx,yy,.3*r,color)
+      }
+    }
   }
-  ctx.globalAlpha=1
-  const [x,y]=pos(t)
-  tint(ctx,x,y,25,color)
-  circle(ctx,x,y,5.4,white);circle(ctx,x,y,4.2,color)
-  paddle(ctx,200,y2+9,.2)
+  if(look!==2)circle(ctx,x-.26*r,y-.33*r,.22*r,white)
 }
-function home(ctx,s) {
-  const h=s.h,t=s.clock,l=s.layout
-  sky(ctx,h,t,false)
-  icon(ctx,'trophy',34,34,2.05)
-  label(ctx,'最高分',58,23,12,lavender,'left')
-  const best=String(s.best).padStart(6,'0')
-  digits(ctx,best,58,43,Math.min(2.52,92/(6*best.length-1)),white)
-  if(s.friends)rankButton(ctx,219,34)
-  smallButton(ctx,'help',310,34)
-  smallButton(ctx,s.muted?'quiet':'speaker',363,34)
-  ctx.save()
-  ctx.translate(0,Math.sin(t*2.1)*2)
-  const top=l.wallY-47
-  logo(ctx,200,top-61,l.logo)
-  icon(ctx,'music',22,top-76+Math.sin(t*4)*3,1.55,mint)
-  icon(ctx,'music',378,top-39+Math.cos(t*3)*4,1.45,'#ff78b9')
-  sparkle(ctx,41,top-28,1.8,gold)
-  sparkle(ctx,350,top-104,1.68,mint)
-  label(ctx,'B E A T   B U R S T',200,top+3,13,'#ddd8ff','center','900')
-  for(const d of [-1,1]) for(let i=0;i<7;i++){
-    const height=3+Math.abs(Math.sin(t*4+i*.96))*(i<5?12:6)
-    rect(ctx,198.5+d*(82+6*i),top+2-height/2,3,height,i<4?mint:'#736fe8')
-  }
-  ctx.restore()
-  ctx.save()
-  ctx.translate(200,l.wallY)
-  ctx.scale(l.wallScale,l.wallScale)
-  ctx.translate(-200,0)
-  box(ctx,8,-6,384,HEIGHT+12,7,'#07051f')
-  tiles(ctx,s.homeTiles,t,true)
-  ctx.restore()
-  const end=l.wallY+ROWS*CELL*l.wallScale
-  idle(ctx,t,end+10,l.btnY-81)
-  button(ctx,'开始游戏',200,l.btnY,250,t)
-  // Track name and game mode.
-  const baseline=l.btnY+69
-  const title=s.nextSong.title
-  const left=200-(title.length*14+163)/2
-  icon(ctx,'music',left+7,baseline,1.45,mint)
-  label(ctx,title,left+25,baseline+1,14,white,'left')
-  label(ctx,s.nextSong.bpm+' BPM',left+title.length*14+38,baseline+1,13,mint,'left')
-  label(ctx,'无限闯关',400-left,baseline+1,14,'#c3bbf2','right')
-}
-function orb(ctx,b,r,color){
+function orb(ctx,b,r,color,skin=[]){
   const n=b.trail.length
   ctx.lineCap='round'
   for(let i=0;i<n;i++){
-    const a=b.trail[i],z=i===n-1?b:b.trail[i+1]
+    const a=b.trail[i],z=i===n-1?b:b.trail[i+1],w=r*(.42+i*.24)
     ctx.globalAlpha=.15+i*.125
-    line(ctx,a.x,a.y,z.x,z.y,r*(.42+i*.24),color)
+    switch(skin[1]){
+      case 1: if(i%2)sparkle(ctx,a.x,a.y,w*.32,color);break
+      case 2:
+        for(const d of [-1,1])line(ctx,a.x+d*r*b.dy,a.y-d*r*b.dx,z.x+d*r*b.dy,z.y-d*r*b.dx,w*.38,color)
+        break
+      case 3: line(ctx,a.x,a.y,z.x,z.y,w,palette[[9,8,6,4,3,1][i%6]][0]);break
+      case 4: circle(ctx,a.x,a.y,w*(i%2?.3:.56),i%2?white:color);break
+      default: line(ctx,a.x,a.y,z.x,z.y,w,color)
+    }
   }
   ctx.lineCap='butt';ctx.globalAlpha=1
-  circle(ctx,b.x,b.y,r+1.05,white)
-  circle(ctx,b.x,b.y,r+.12,color)
-  circle(ctx,b.x-.33*r,b.y-.4*r,.24*r,white)
+  head(ctx,b.x,b.y,r,color,skin[0])
 }
-function drops(ctx,r,t){
+function fragment(ctx,x,y,k,color,look){
+  switch(look){
+    case 1:
+      ctx.strokeStyle=color;ctx.lineWidth=Math.max(.65,k*.24);ctx.beginPath()
+      ctx.arc(x,y,k*.7,0,TAU);ctx.stroke();break
+    case 2: sparkle(ctx,x,y,k*.39,color);break
+    case 3:
+      rect(ctx,x-.75*k,y-.25*k,k*1.5,k*.65,color)
+      for(const d of [-1,1])rect(ctx,x+d*k*.42-k*.28,y-.58*k,k*.57,k*.36,color)
+      rect(ctx,x-k*.42,y+k*.36,k*.84,k*.37,color);rect(ctx,x-k*.18,y+k*.7,k*.36,k*.25,color);break
+    case 4:
+      rect(ctx,x,y-k,k*.26,k*1.5,color);rect(ctx,x,y-k,k*.79,k*.45,color)
+      rect(ctx,x-k*.53,y+k*.16,k*.75,k*.6,color);break
+    default: rect(ctx,x,y,k,k,color)
+  }
+}
+// Show one instruction at a time. Before the first bounce the fixed serve
+// reflects from a full bottom row. Switch to the real landing as it returns.
+function openingGuide(ctx,r){
+  const b=r.balls[0]
+  if(r.phase || !b || r.pendingWave || r.awaitingReturn)return false
+  const first=r.hits===0
+  let x=r.landing(b)
+  if(first && x==null && b.dy!==0){
+    const rim=r.height+3.05
+    const distance=b.dy<0?b.y-rim+r.floor-15.05-rim:r.floor-15.05-b.y
+    x=b.x+distance*b.dx/Math.abs(b.dy)
+  }
+  const save=x!=null
+  if(!save){
+    if(!r.drop || r.drop.bonus)return false
+    x=r.drop.x
+  }
+  const h=r.floor,aligned=Math.abs(x-r.paddle)<=(save?44:58)
+  const c=aligned?mint:gold
+  if(save){
+    const px=clamp(x,26,374)
+    tint(ctx,px,h-19,30,aligned?'rgba(82,255,232,.48)':'rgba(255,221,88,.56)')
+    // Leave the centre clear so the ball stays visible through contact.
+    for(const side of [-1,1]){
+      rect(ctx,px+side*10-2,h-29,4,13,c)
+      rect(ctx,px+side*7-4,h-20,8,4,c)
+    }
+  }
+  const right=x>r.paddle
+  const text=aligned?(save?'对准了，稳住':'等金色分裂落下'):
+    !save?'再接金色分裂':first && right?'先往右接球':right?'往右接球':'往左接球'
+  const cx=x>=200?110:290,y=h-49
+  box(ctx,cx-87,y-17,174,34,6,'#211842')
+  label(ctx,text,cx+(aligned?0:right?-14:14),y+1,17,c,'center','900')
+  if(!aligned){
+    const sign=right?1:-1
+    const ax=cx+sign*(63+Math.round(3*Math.sin(r.time*12)))
+    rect(ctx,ax-10,y-2,20,5,c)
+    for(let i=0;i<4;i++)rect(ctx,ax+sign*(2+i*3)-2,y-10+i*3,4,21-i*6,c)
+  }
+  return save
+}
+function drops(ctx,r,t,saving){
   const d=r.drop
   if(!d)return
-  const x=clamp(d.x,33,367),y=d.y
+  const x=clamp(d.x,35,365),y=d.wait?Math.min(d.y,r.floor-28)+1.2*Math.sin(10*t):d.y
+  if(saving){
+    // Keep the pickup visible without competing with the incoming ball.
+    circle(ctx,x,y,11,dark)
+    circle(ctx,x,y,9,'#bd9152')
+    icon(ctx,'fork',x,y,1,dark)
+    return
+  }
   const aligned=Math.abs(d.x-r.paddle)<=58
   const col=aligned?mint:gold
   const skillColor=d.finish?'#59339e':d.bonus?palette[d.color][0]:gold
@@ -1162,12 +1534,14 @@ function lightning(ctx,bolt,h,t) {
   ctx.restore()
 }
 function field(ctx,s){
-  const r=s.round,h=r.floor,t=r.time
+  const r=s.round,h=r.floor,t=r.time,skin=s.skin||[],theme=level(r.stage).theme
   ctx.save()
   ctx.translate(0,s.layout.boardY)
-  box(ctx,8,-6,384,h+11,6,'#564889')
+  ctx.scale(1,(s.layout.floor||h)/h)
+  box(ctx,8,-6,384,h+11,6,theme.edge)
   box(ctx,10,-4,380,h+7,5,'#14102e')
   rect(ctx,14,0,372,h,'#0c0a21')
+  rect(ctx,14,0,372,h,theme.bg[0]+'43')
   for(const [u,v,w] of dust) {
     if(w>.92)sparkle(ctx,20+u*360,6+v*(h-12),.75,'#453e80')
     else rect(ctx,20+u*360,6+v*(h-12),1.8,1.8,'#292354')
@@ -1178,6 +1552,7 @@ function field(ctx,s){
     rect(ctx,x,8,4,31,mint)
     rect(ctx,x,h-39,4,31,'#b081fc')
   }
+  ctx.beginPath();ctx.rect(10,-4,380,h+8);ctx.clip()
   const gap=h-r.height
   const centerY=r.height+gap*.42
   if(r.left && r.combo>=10 && t-r.lastBreak<1.15 && (!r.banner||t-r.banner.at>=1)){
@@ -1197,9 +1572,11 @@ function field(ctx,s){
   for(const p of r.particles) {
     const f=1-p.age/p.life,k=p.size*(.35+.65*f)
     ctx.globalAlpha=Math.min(1,f*1.8)
-    rect(ctx,p.x,p.y,k,k,palette[p.color][p.age<.09?1:0])
+    fragment(ctx,p.x,p.y,k,palette[p.color][p.age<.09?1:0],skin[3])
   }
   ctx.globalAlpha=1
+  const saving=openingGuide(ctx,r)
+  if(saving)drops(ctx,r,t,true)
   for(const b of r.balls){
     const color=palette[b.color][0]
     if(r.balls.length===1) tint(ctx,b.x,b.y,25,color)
@@ -1215,10 +1592,10 @@ function field(ctx,s){
       rect(ctx,clamp(b.bankX-11,LEFT,RIGHT-22),r.height+13,22,2,mint)
       ctx.globalAlpha=1
     }
-    orb(ctx,b,r.phase===0?3.42:r.phase<3?2.86:2.48,color)
+    orb(ctx,b,r.phase===0?3.42:r.phase<3?2.86:2.48,color,skin)
   }
   rect(ctx,14,h-1,372,1.5,'#51469f')
-  paddle(ctx,r.paddle,h-12,r.padGlow)
+  paddle(ctx,r.paddle,h-12,r.padGlow,skin[2])
   // During a final save, mark the next landing without a screen of arrows.
   let next=null, soonest=Infinity
   if(r.awaitingReturn && r.balls.length>3)for(const b of r.balls){
@@ -1226,7 +1603,7 @@ function field(ctx,s){
     const eta=(h-12-b.y)/b.dy/r.speedFor(b)
     if(eta<soonest){next=b;soonest=eta}
   }
-  if(r.balls.length<=3 || next)for(const b of r.balls){
+  if(r.phase && (r.balls.length<=3 || next))for(const b of r.balls){
     if(next && b!==next)continue
     const landing=r.landing(b)
     if(landing==null)continue
@@ -1235,11 +1612,6 @@ function field(ctx,s){
     tint(ctx,x,y,16,'rgba(255,216,89,.22)')
     poly(ctx,[x-7,y-4,x,y+1,x+7,y-4,x+7,y,x,y+5,x-7,y],color)
   }
-  if(t<1.8 && r.hits===0){
-    ctx.globalAlpha=clamp((1.8-t)*3,0,1)
-    label(ctx,'←   左右滑动接球   →',200,h-60,17,'#dcd9ff')
-    ctx.globalAlpha=1
-  }
   const a=r.banner
   if(r.pendingWave){
     const y=r.height*.54
@@ -1247,13 +1619,13 @@ function field(ctx,s){
     box(ctx,92,y-41,216,82,8,'#160f36')
     sparkle(ctx,115,y-14,1.65,mint)
     sparkle(ctx,285,y-14,1.65,mint)
-    label(ctx,'第 '+(r.wave+1)+' 关通过',200,y-14,23,gold,'center','900')
-    digits(ctx,'+1500',200,y+17,2.45,mint,'center')
+    label(ctx,level(r.stage).name+' 通过',200,y-14,20,gold,'center','900')
+    label(ctx,(r.cleared[r.cleared.length-1].star&&!r.daily?'★   ':'')+'+1500',200,y+17,18,mint)
   } else if(r.awaitingReturn && r.balls.length){
     const y=r.height*.43
     label(ctx,'方块已清空',200,y-19,16,mint)
     label(ctx,'滑动接住一颗球过关',200,y+14,23,gold,'center','900')
-  } else if(a && t-a.at<1 && (!r.drop || a.bonus)) {
+  } else if(!saving && a && t-a.at<1 && (!r.drop || a.bonus)) {
     const u=t-a.at
     ctx.save()
     ctx.translate(200,centerY-12*u)
@@ -1264,26 +1636,30 @@ function field(ctx,s){
     label(ctx,a.label,0,1,a.miss?18:a.bonus?21:26,a.miss?white:gold,'center','900')
     ctx.restore()
   }
-  drops(ctx,r,t)
+  if(!saving)drops(ctx,r,t,false)
   ctx.restore()
 }
 function play(ctx,s){
   const r=s.round,h=s.h, t=r.time
   sky(ctx,h,t,true)
   field(ctx,s)
+  const lv=level(r.stage),goal=r.goal
   const score=String(r.score).padStart(6,'0'),stage=String(r.wave+1).padStart(2,'0')
   label(ctx,'得分',16,19,13,lavender,'left')
   digits(ctx,score,16,46,Math.min(3.05,109/(6*score.length-1)),white)
-  label(ctx,'当前关卡',161,19,13,lavender)
+  label(ctx,r.daily?'每日挑战':'本局关卡',161,19,13,lavender)
   digits(ctx,stage,161,46,Math.min(3.25,58/(6*stage.length-1)),gold,'center')
   label(ctx,'剩余方块',239,19,13,lavender)
   digits(ctx,r.left,239,46,2.92,mint,'center')
   smallButton(ctx,s.muted?'quiet':'speaker',310,35)
   smallButton(ctx,'pause',363,35)
-  const y=s.layout.boardY-20
+  const y=s.layout.boardY-10
+  label(ctx,(r.daily?'挑战 '+(r.wave+1)+'/3':lv.theme.short+' '+String(lv.number).padStart(2,'0'))+'  ·  '+lv.name,15,y-16,14,lv.theme.tint,'left')
+  const hint=r.daily?'同图挑战  ·  不可续关':goal.done?'★  过关即可摘星':'☆  '+goal.title+'  '+goal.amount+' / '+goal.need
+  label(ctx,hint,385,y-16,13,goal.done&&!r.daily?gold:lavender,'right')
   rect(ctx,14,y,372,4,'#373068')
   rect(ctx,14,y,372*(1-r.left/r.total),4,mint)
-  const base=s.layout.boardY+r.floor
+  const base=s.layout.boardY+(s.layout.floor||r.floor)
   const by=base+(h-base)*.38
   const first=r.balls[0]
   circle(ctx,28,by,8.2,white);circle(ctx,28,by,6.7,first?palette[first.color][0]:dark)
@@ -1305,24 +1681,29 @@ function play(ctx,s){
   }
   if(r.pendingWave)label(ctx,'通关 +1500',381,by+1,16,gold,'right')
   else if(r.awaitingReturn)label(ctx,'最后一接',381,by+1,16,gold,'right')
+  else if(!r.phase && !r.hits)label(ctx,'单球',381,by+1,16,lavender,'right')
   else if(r.drop)label(ctx,r.drop.finish?'终结闪电':r.drop.bonus?'同色连锁':'分裂 +'+r.drop.amount,381,by+1,16,gold,'right')
   else if(r.finishHits!=null)label(ctx,'接球充能',381,by+1,16,mint,'right')
   else {
-    const n='技能  '+r.sinceDrop+' / '+r.need
+    const n=r.sinceDrop>=r.need?'再打 1 块掉技能':'技能  '+r.sinceDrop+' / '+r.need
     label(ctx,n,383,by+1,14,'#ede9ff','right')
     const k=Math.min(1,r.sinceDrop/r.need)
     rect(ctx,278,by+15,103,3,'#464174')
     if(k)rect(ctx,278,by+15,103*k,3,gold)
   }
+  if(!r.phase && !r.pendingWave && !r.awaitingReturn){
+    label(ctx,'球会随机换色，撞到同色方块才能击碎',200,base+(h-base)*.77,14,lavender)
+    return
+  }
   const saving=r.balls.length<=3 && r.balls.some(b=>r.landing(b)!=null)
-  const desc=r.pendingWave?'保留剩下的球，进入下一关':r.awaitingReturn?'看准落点，左右滑动接球':r.drop && r.drop.finish?'接住彩虹闪电，击碎最后 '+r.left+' 块':
+  const desc=r.pendingWave?(r.daily&&r.wavesCleared===3?'三关全通，挑战完成！':'保留剩下的球，进入下一关'):r.awaitingReturn?'看准落点，左右滑动接球':r.drop && r.drop.finish?'接住彩虹闪电，击碎最后 '+r.left+' 块':
     saving?'移到箭头下方接球，漏掉最后一颗就结束':
     r.drop?(r.drop.bonus?'接住闪电，击碎全场同色方块':'接住金色技能，让场上的球分裂'):
     r.finishHits!=null?'接住一颗回落的球，再试一次终结闪电':
     r.balls.length===1 && r.phase>0?'只剩一颗球，漏接就结束':r.phase?'滑动接球延长护环，停手后球会分批落下':'球会随机换色，撞到同色方块才能击碎'
   label(ctx,desc,200,base+(h-base)*.77,14,r.drop?gold:lavender)
 }
-module.exports={dark,white,mint,lavender,gold,rect,box,icon,button,rankButton,label,digits,smallButton,sparkle,sky,home,play}
+module.exports={dark,white,mint,lavender,gold,rect,box,icon,button,label,digits,smallButton,sparkle,sky,play,paddle,orb,fragment,logo,palette,field,head,circle,line,poly,tint,tiles}
 
 })
 define('./playlist.js',(module,require)=>{
@@ -1348,332 +1729,1270 @@ function shuffle(random=Math.random){
 module.exports={songs,shuffle}
 
 })
-define('./openData/board.js',(module,require)=>{
+define('./records.js',(module,require)=>{
 'use strict'
-// Also bundled into the offline web build. No platform calls in this file.
-const practice=['银河汽水','一颗青柠','像素小鲸','薄荷星球','小小回声']
-const goals=[168860,62480,17600,4680,580]
-const mint='#52ffe8',gold='#ffdc55',white='#fffdf6',muted='#c7c1f8'
-function cleanName(value){
-  if(typeof value!=='string')return ''
-  const safe=value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim()
-  const chars=Array.from(safe)
-  return chars.length>7?chars.slice(0,6).join('')+'…':safe
-}
-function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
-function make(best,names=[],note='练习榜 · 对手昵称均为虚构'){
-  const demo=!names.length
-  const entries=(demo?practice:names).map((name,i)=>{
-    // The same nickname keeps the same simulated target on repeated visits.
-    let seed=23
-    for(const c of name)seed=(seed*131+c.codePointAt(0))%100003
-    const score=demo?goals[i]:500+10*Math.round(22000*Math.pow(seed/100003,2.4))
-    return {name,score}
+const {level,dayKey}=require('./levels.js')
+const names=['小猫','柴犬','白兔','熊猫','狐狸','小鸡']
+const pages=['闯关','连击','击碎','得分','每日']
+const keys=['clears','combo','broken','score','daily']
+const types=['弹球','拖尾','挡板','消除']
+const goods=[
+  [['原点','初始'],['星钻','初始'],['光环','首次分裂',p=>p.split],['星芒','单局击碎 500 块',p=>p.best.broken>=500],['猫爪','点亮 5 张图鉴',p=>p.done.length>=5]],
+  [['流光','初始'],['碎星','初始'],['双轨','单局 120 连击',p=>p.best.combo>=120],['彩虹','首次达到 40 球',p=>p.peak>=40],['脉冲','获得 8 颗星',p=>p.stars.length>=8]],
+  [['薄荷','初始'],['樱花','初始'],['落日','通关任意一关',p=>p.done.length>0],['星舰','单局连过 3 关',p=>p.best.clears>=3],['霓虹','点亮 12 张图鉴',p=>p.done.length>=12],['鎏金','今日侧边栏好礼',(_,gold)=>gold]],
+  [['方糖','初始'],['气泡','初始'],['流星','首次获得关卡星',p=>p.stars.length>0],['爱心','挑战中通过 1 关',p=>p.dayStage>=1],['音符','完成一次每日挑战',p=>p.dailyWins>0]]
+]
+const fresh=()=>({best:{clears:0,combo:0,broken:0,score:0},peak:0,split:false,done:[],stars:[],last:0,skin:[0,0,0,0],history:[],dates:[],dayStage:0,dailyWins:0})
+const valid=n=>Number.isSafeInteger(n)&&n>=0
+const dedup=list=>Array.isArray(list)?Array.from(new Set(list.filter(n=>valid(n)&&n<40))):[]
+function readPlayer(source){
+  const p=fresh()
+  if(!source||typeof source!=='object')return p
+  for(const k of ['peak','dayStage','dailyWins','last'])if(valid(source[k]))p[k]=source[k]
+  if(p.last>=40)p.last=0
+  p.done=dedup(source.done);p.stars=dedup(source.stars).filter(n=>p.done.includes(n))
+  const safe=e=>e&&valid(e.score)&&valid(e.clears)&&valid(e.broken)&&valid(e.combo)&&valid(e.id)&&valid(e.at)&&e.at<8.6e15&&valid(e.first)&&e.first<40
+  p.history=Array.isArray(source.history)?source.history.filter(safe).slice(0,15):[]
+  p.dates=Array.isArray(source.dates)?source.dates.filter(e=>safe(e)&&typeof e.day==='string').slice(0,31):[]
+  p.split=source.split===true
+  for(const k of keys.slice(0,4))if(source.best&&valid(source.best[k]))p.best[k]=source.best[k]
+  types.forEach((_,i)=>{
+    const j=Array.isArray(source.skin)?source.skin[i]:0
+    if(valid(j)&&goods[i][j]&&unlocked(p,i,j,true))p.skin[i]=j
   })
-  const me={name:'我',score:Math.max(0,Math.floor(Number(best)||0)),me:true}
-  entries.push(me)
-  entries.sort((a,b)=>b.score-a.score || (a.me?1:0)-(b.me?1:0))
-  const index=entries.indexOf(me)
-  return {entries,index,page:Math.floor(index/6),pages:Math.ceil(entries.length/6),
-    note:demo?note:'仅显示已加入的同玩好友',me}
+  return p
 }
-function text(ctx,str,x,y,size,color,align='center',max=304){
-  ctx.fillStyle=color
-  ctx.textAlign=align
-  ctx.textBaseline='middle'
-  ctx.font='bold '+size+'px "PingFang SC","Microsoft YaHei",sans-serif'
-  ctx.fillText(str,x,y,max)
+function read(data={}){
+  data=data||{}
+  return {who:valid(data.who)&&data.who<names.length?data.who:0,serial:valid(data.serial)?data.serial:0,
+    muted:!!data.muted,profiles:names.map((_,i)=>readPlayer(data.profiles&&data.profiles[i]))}
 }
-function render(ctx,board){
-  const {entries,index,me,note,page,pages}=board
-  function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
-  function badge(x,y,w,h,c){
-    rect(x+3,y,w-6,h,c);rect(x,y+3,w,h-6,c)
-  }
-  text(ctx,note,156,12,14,muted)
-  text(ctx,'名次',28,43,13,muted)
-  text(ctx,'昵称',60,43,13,muted,'left')
-  text(ctx,'挑战分',298,43,13,muted,'right')
-  const medals=[gold,'#e2dfff','#ff9c68']
-  entries.slice(page*6,page*6+6).forEach((row,i)=>{
-    const rank=page*6+i+1, y=78+i*40
-    const ink=row.me?mint:white
-    badge(0,y-18,312,36,row.me?'#184353':i%2?'#211c46':'#2b2555')
-    if(row.me)rect(0,y-14,3,28,mint)
-    if(rank<=3){
-      badge(15,y-12,26,24,medals[rank-1])
-      text(ctx,String(rank),28,y+1,16,'#201233')
-    }else text(ctx,String(rank),28,y+1,16,row.me?mint:muted)
-    text(ctx,row.me?'我 · 本机最高':row.name,60,y+1,16,ink,'left',121)
-    text(ctx,fmt(row.score),298,y+1,17,row.me?mint:rank===1?gold:white,'right',112)
+function available(p,id){
+  return id%10===0||p.done.includes(id)||p.done.includes(id-1)
+}
+function unlocked(p,i,j,gold=false){
+  const g=goods[i][j]
+  return !!g&&(!g[2]||!!g[2](p,gold))
+}
+function equip(p,gold=false){
+  return p.skin.map((j,i)=>unlocked(p,i,j,gold)?j:0)
+}
+function owned(p,gold=false){
+  const list=[]
+  goods.forEach((items,i)=>items.forEach((_,j)=>{if(unlocked(p,i,j,gold))list.push(i*10+j)}))
+  return list
+}
+function count(p,gold=false){return owned(p,gold).length}
+function today(p,day=dayKey()){return p.dates.find(e=>e.day===day)}
+function better(a,b){
+  return b.clears-a.clears||b.broken-a.broken||b.score-a.score||a.at-b.at
+}
+function ranking(data,category,day=dayKey()){
+  const key=keys[category]
+  const rows=[]
+  data.profiles.forEach((p,i)=>{
+    const item=key==='daily'?today(p,day):p.best
+    if(!item||!item.score)return
+    rows.push({...item,player:i,name:names[i],value:key==='daily'?item.score:item[key]})
   })
-  const next=entries[index-1]
-  const message=next?'再得 '+fmt(next.score-me.score+1)+' 分升至第 '+index+' 名':'已登顶，试试刷新自己的最高分'
-  text(ctx,message,156,pages>1?311:326,16,mint)
-  if(pages>1){
-    text(ctx,'‹ 上一页',53,343,15,page?white:'#827aa8')
-    text(ctx,(page+1)+' / '+pages,156,343,14,muted)
-    text(ctx,'下一页 ›',259,343,15,page+1<pages?white:'#827aa8')
+  const daily=key==='daily'
+  rows.sort((a,b)=>daily?better(a,b):b.value-a.value||a.player-b.player)
+  let place=0
+  rows.forEach((r,i)=>{
+    const prev=rows[i-1]
+    if(!prev||r.value!==prev.value||daily&&(r.broken!==prev.broken||r.clears!==prev.clears))place=i+1
+    r.place=place
+  })
+  return rows
+}
+// Store each run once. Reaching a checkpoint, a revive and the final loss
+// all update the same history row. An exhibition is never passed here.
+function commit(p,r,id,at){
+  const e={id,at,day:r.daily?r.daily.day:'',score:r.score,clears:r.wavesCleared,broken:r.broken,
+    combo:r.bestCombo,peak:r.peakBalls,revived:r.revived,level:r.stage,first:r.startLevel}
+  p.split=p.split||r.phase>0
+  p.peak=Math.max(p.peak,r.peakBalls)
+  const daily=!!r.daily
+  if(daily){
+    const previous=today(p,e.day)
+    if(!previous||better(e,previous)<0||previous.id===id){
+      if(e.clears===3&&(!previous||previous.clears<3))p.dailyWins++
+      p.dates=[e,...p.dates.filter(t=>t.day!==e.day)].slice(0,31)
+    }
+    p.dayStage=Math.max(p.dayStage,e.clears)
+  }else{
+    for(const k of keys.slice(0,4))p.best[k]=Math.max(p.best[k],e[k])
+    for(const c of r.cleared){
+      if(!p.done.includes(c.id))p.done.push(c.id)
+      if(c.star&&!p.stars.includes(c.id))p.stars.push(c.id)
+    }
+    p.last=level(r.startLevel+r.wavesCleared).id
+  }
+  p.history=[e,...p.history.filter(t=>t.id!==id)].slice(0,15)
+  return e
+}
+module.exports={names,pages,keys,types,goods,read,available,unlocked,equip,count,owned,today,ranking,commit}
+
+})
+define('./replay.js',(module,require)=>{
+'use strict'
+// One checkpoint and a short input tape, not a screen or microphone recording.
+// The same integrator plays the tape, including exact substeps and touch timing.
+const {Round}=require('./round.js')
+const {randomStream}=require('./levels.js')
+const {songs}=require('./playlist.js')
+const quiet={sound(){},buzz(){}}
+function snapshot(r){
+  return {world:JSON.stringify(r),seed:r.random.state(),visual:r.visual.state(),at:r.time}
+}
+function capture(r,song,skin){
+  const first=snapshot(r)
+  let base=first,anchors=[{base:first,index:0}],cue=0,cap=0,done=false,previous,clip=null
+  const tape=[]
+  let wasRevived=false
+  function before(dt){
+    if(done||dt<=0)return
+    if(!cue&&r.time-anchors[anchors.length-1].base.at>=1){
+      anchors.push({base:snapshot(r),index:tape.length})
+      if(anchors.length>5){
+        anchors.shift()
+        const n=anchors[0].index
+        tape.splice(0,n)
+        for(const a of anchors)a.index-=n
+        base=anchors[0].base
+      }
+    }
+    const inputs=[r.target,r.moveAnchor,r.lastMove,r.floor]
+    const revive=!wasRevived&&r.revived
+    if(revive)wasRevived=true
+    if(!previous||revive||inputs.some((x,i)=>x!==previous[i])){
+      tape.push([dt,...inputs,revive?1:0])
+      previous=inputs
+    }else tape.push(dt)
+  }
+  function after(){
+    if(done)return
+    if(!cue&&r.phase){
+      cue=r.time
+      if(cue>5.1){
+        const a=anchors.filter(a=>a.base.at<=cue-2.8).pop()||anchors[0]
+        base=a.base
+        tape.splice(0,a.index)
+      }
+      anchors=null
+    }
+    if(!cap&&r.peakBalls===60)cap=r.time
+    // Include the first clear when it arrives shortly after the big split.
+    // Stop on a genuine high point and bound the size on long or idle games.
+    const span=r.time-base.at
+    const closing=r.left<Math.max(42,r.total*.055)||r.pendingWave
+    if((cap&&r.time-cap>=4.8&&!closing)||(cue&&span>=19.2)||
+       (r.wave>0&&span>=9)||tape.length>4800){
+      clip=make()
+      done=true
+    }
+  }
+  function make(){
+    if(!tape.length||r.time-base.at<.25)return null
+    return {v:1,base,song:song.id,skin:skin.slice(),tape:tape.slice(),
+      duration:tape.reduce((a,f)=>a+(typeof f==='number'?f:f[0]),0),peak:r.peakBalls,
+      broken:r.broken-JSON.parse(base.world).broken,score:r.score,stage:r.startLevel}
+  }
+  return {before,after,clip:()=>done?clip:make(),get ready(){return done}}
+}
+function valid(c){
+  if(!c||c.v!==1||!Array.isArray(c.tape)||!c.tape.length||c.tape.length>4801||
+      !(c.duration>0&&c.duration<=20)||!(c.peak>=1&&c.peak<=60)||
+      !songs.some(t=>t.id===c.song)||!c.base||typeof c.base.world!=='string'||
+      !Array.isArray(c.skin)||c.skin.length!==4||!c.skin.every(k=>Number.isInteger(k)&&k>=0&&k<=5))return false
+  try{
+    const w=JSON.parse(c.base.world)
+    const length=c.tape.reduce((n,f)=>n+(Array.isArray(f)?f[0]:f),0)
+    return Number.isFinite(length)&&Math.abs(length-c.duration)<1e-6&&!!w&&w.floor>=477&&w.floor<=723&&w.balls.length===1&&w.rows>=39&&w.rows<60&&
+      w.tiles.length===43*w.rows&&w.stage===undefined&&Number.isInteger(w.startLevel)&&w.startLevel>=0&&w.startLevel<40&&
+      Math.abs(w.frames-w.elapsed*180)<1.01&&c.tape.every(f=>{
+        if(Array.isArray(f)){
+          if(f.length!==6||!f.every(Number.isFinite)||f[4]<477||f[4]>723)return false
+          f=f[0]
+        }
+        return Number.isFinite(f)&&f>0&&f<=.101
+      })
+  }catch(_){return false}
+}
+function player(clip,fx=quiet){
+  const {base,tape,duration}=clip
+  let index=0,elapsed=0,processed=0,world
+  function reset(){
+    index=0;elapsed=processed=0
+    world=Object.assign(Object.create(Round.prototype),JSON.parse(base.world),
+      {fx,random:randomStream(base.seed),visual:randomStream(base.visual)})
+  }
+  reset()
+  function seek(at){
+    const target=Math.min(duration,Math.max(0,at))
+    if(target<elapsed)reset()
+    elapsed=target
+    while(index<tape.length){
+      const frame=tape[index], input=Array.isArray(frame)
+      const dt=input?frame[0]:frame
+      if(processed+dt>elapsed+1e-7)break
+      if(input){
+        if(frame[5])world.revive()
+        if(frame[4]!==world.floor)world.setFloor(frame[4])
+        world.target=frame[1];world.moveAnchor=frame[2];world.lastMove=frame[3]
+      }
+      world.advance(dt);processed+=dt;index++
+    }
+    return world
+  }
+  return {seek,reset,clip,song:songs.find(s=>s.id===clip.song),get round(){return world},
+    get elapsed(){return elapsed},get done(){return index>=tape.length}}
+}
+module.exports={capture,player,valid}
+
+})
+define('./menus.js',(module,require)=>{
+'use strict'
+const ar=require('./art.js')
+const {dark,white,mint,lavender,gold,rect,box,icon,button,label,digits,smallButton,sparkle,sky,paddle,orb,fragment,logo,palette,field,circle,line,poly,tint,tiles}=ar
+const {pattern,themes,level,challenge,HEIGHT}=require('./levels.js')
+const {picture}=require('./gallery.js')
+const R=require('./records.js')
+const pink='#ff86b4',purple='#ba9bff',blue='#8fcaff',ink='#131031',dim='#8278b8'
+const pad=n=>String(n).padStart(2,'0')
+const glyph={
+  back:['....WW.','...WW..','..WW...','.WW....','WW.....','.WW....','..WW...','...WW..','....WW.'],
+  book:['.WWWW.WWWW.','W....W....W','W.WW.W.WW.W','W....W....W','W.WW.W.WW.W','W....W....W','W....W....W','W.WWWW.WW.W','.W...W...W.'],
+  skin:['..WW...WW..','.WW.WWW.WW.','WWW.....WWW','WWW.....WWW','..WW...WW..','..WWWWWWW..','..WWWWWWW..','..WWWWWWW..','..WWWWWWW..'],
+  date:['..W.....W..','WWWWWWWWWWW','W.W.....W.W','WWWWWWWWWWW','W.........W','W.WW.WW.W.W','W.........W','W.WW.WW.W.W','W.........W','WWWWWWWWWWW'],
+  clip:['WWWWWWWWWWW','W.WW.W.WW.W','WWWWWWWWWWW','W...W.....W','W...WWW...W','W...WWW...W','W...W.....W','WWWWWWWWWWW','W.WW.W.WW.W','WWWWWWWWWWW'],
+  gift:['.WWW...WWW.','.W..W.W..W.','..WWWWWWW..','WWWWW.WWWWW','WWWWW.WWWWW','.WWW...WWW.','.WWWW.WWWW.','.WWWW.WWWW.','.WWWW.WWWW.'],
+  lock:['..WWW..','.W...W.','.W...W.','WWWWWWW','WWW.WWW','WWW.WWW','WWWWWWW','WWWWWWW'],
+  star:['.....W.....','....WWW....','....WWW....','WWWWWWWWWWW','.WWWWWWWWW.','..WWWWWWW..','..WWWWWWW..','..WWW.WWW..','.WWW...WWW.','.W.......W.'],
+  tick:['.......WW','......WW.','.....WW..','WW..WW...','.WWWW....','..WW.....'],
+  list:['WW.WWWWWWW','WW.WWWWWWW','..........','WW.WWWWWWW','WW.WWWWWWW','..........','WW.WWWWWWW','WW.WWWWWWW']
+}
+function mark(ctx,key,x,y,scale,c=white){
+  if(!glyph[key]){icon(ctx,key,x,y,scale,c);return}
+  const mat=glyph[key],x0=x-mat[0].length*scale/2,y0=y-mat.length*scale/2
+  for(let i=0;i<mat.length;i++)for(let j=0;j<mat[i].length;j++)if(mat[i][j]==='W')
+    rect(ctx,x0+j*scale,y0+i*scale,scale+.15,scale+.15,c)
+}
+const pictures=new Map(),walls=new Map()
+function sprite(ctx,id,x,y,size,opacity=1){
+  if(!pictures.has(id))pictures.set(id,picture(id))
+  const plate=pictures.get(id),u=size/32
+  ctx.save()
+  ctx.globalAlpha*=opacity
+  for(let i=0;i<plate.length;i++){
+    if(plate[i]<0)continue
+    rect(ctx,x+((i%32)-16)*u,y+(Math.floor(i/32)-16)*u,u+.33,u+.33,palette[plate[i]][0])
+  }
+  ctx.restore()
+}
+function brickPicture(ctx,id,x,y,w,t,variant=0,rows=39){
+  const key=id+':'+variant+':'+rows
+  if(!walls.has(key)){
+    if(walls.size>=14)walls.delete(walls.keys().next().value)
+    walls.set(key,pattern(id,rows,variant))
+  }
+  ctx.save()
+  ctx.translate(x,y);ctx.scale(w/372,w/372);ctx.translate(-200,0)
+  tiles(ctx,walls.get(key),t,true)
+  ctx.restore()
+}
+function target(s,key,x,y,w=47,h=47,arg){
+  s.targets.push({key,x,y,w,h,arg})
+}
+function panel(ctx,x,y,w,h,c='#51438e',bg='#201a49',r=8){
+  box(ctx,x,y+4,w,h,r,'#0b0824')
+  box(ctx,x,y,w,h,r,c)
+  box(ctx,x+2,y+2,w-4,h-4,Math.max(2,r-1),bg)
+}
+function pill(ctx,s,key,text,x,y,w,c=lavender,selected=false,arg,h=43){
+  panel(ctx,x-w/2,y-h/2,w,h,selected?c:'#574b91',selected?'#362963':'#221c49',7)
+  label(ctx,text,x,y+1,16,selected?white:c)
+  target(s,key,x,y,w,h,arg)
+}
+function primary(ctx,s,key,title,y,w=260){
+  button(ctx,title,200,y,w,s.clock)
+  target(s,key,200,y,w,68)
+}
+function arrow(ctx,s,key,x,y,dir,c=white){
+  panel(ctx,x-19,y-23,38,46,'#7663bf','#302360',7)
+  ctx.save();ctx.translate(x-dir,y);ctx.scale(-dir,1)
+  mark(ctx,'back',0,0,2.2,c);ctx.restore()
+  target(s,key,x,y,51,70,dir)
+}
+function page(ctx,s,title,sub,inkColor=mint){
+  sky(ctx,s.h,s.clock,true)
+  panel(ctx,16,17,42,42,'#655493','#2c2557',6)
+  mark(ctx,'back',38,38,1.9,white)
+  target(s,'back',38,38,56,54)
+  label(ctx,title,200,39,26,white,'center','900')
+  if(sub)label(ctx,sub,200,82,15,inkColor)
+}
+function extra(ctx,s,key,type){
+  panel(ctx,342,17,42,42,'#655493','#2c2557',6)
+  mark(ctx,type,363,38,1.72,white)
+  target(s,key,363,38,54,54)
+}
+function tabs(ctx,s,key,options,selected,y,colors){
+  const step=370/options.length
+  options.forEach((v,i)=>pill(ctx,s,key,v,15+(i+.5)*step,y,step-6,colors?colors[i]:mint,i===selected,i))
+}
+function track(ctx,s,y){
+  const text=s.nextSong.title+'   /   '+s.nextSong.bpm+' BPM'
+  const d=text.length>16?109:99
+  icon(ctx,'music',200-d,y,1.39,mint)
+  label(ctx,text,212,y,14,lavender)
+}
+function preview(ctx,s,kind,j,x,y,scale=1,focus=false){
+  const t=s.clock,v=focus?13:7.8,k=focus?1.1:1
+  const color=palette[[6,9,1,4,8][Math.floor(t*.9)%5]][0]
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale)
+  if(kind===2)paddle(ctx,0,-6,.4+.2*Math.sin(t*3),j)
+  else if(kind===3){
+    for(let i=0;i<(focus?16:8);i++){
+      const u=(t*.86+.113*i)%1,a=i*2.4,d=(6+19*u)*k
+      ctx.globalAlpha=Math.min(1,1.5-u)
+      fragment(ctx,d*Math.cos(a),d*.72*Math.sin(a),k*(8-3*u),palette[[6,4,1,8,12][i%5]][0],j)
+    }
+  }else{
+    const skin=kind===0?[j,0]:[s.skin[0],j],b={x:kind===1?24:0,y:Math.sin(t*3)*2.4,dx:1,dy:0,trail:[]}
+    if(kind===1)for(let i=0;i<6;i++)b.trail.push({x:-35+i*10,y:Math.sin(t*3-3+i*.5)*3})
+    tint(ctx,b.x,b.y,23,color+'87')
+    orb(ctx,b,v,color,skin)
+  }
+  ctx.restore()
+}
+function home(ctx,s){
+  const h=s.h,t=s.clock,p=s.player,lv=level(s.selected),theme=lv.theme,c=theme.tint
+  sky(ctx,h,t,false)
+  const tall=Math.max(0,Math.min(1.28,(h-680)/132))
+  const titleY=101+11*tall,wallY=194+29*tall
+  const w=Math.min(286,(h-301-wallY)*372/HEIGHT)
+  const bottom=wallY+w*HEIGHT/372
+  const mid=wallY+(bottom-wallY)/2
+  panel(ctx,14,14,116,41,'#6954aa','#292157')
+  sprite(ctx,s.data.who,37,35,33)
+  label(ctx,'P'+(s.data.who+1)+' '+R.names[s.data.who],80,36,15)
+  poly(ctx,[110,33,120,33,115,39],lavender)
+  target(s,'players',72,35,120,48)
+  icon(ctx,'trophy',151,34,1.52)
+  const n=String(p.best.score)
+  digits(ctx,n,169,34,Math.min(2.48,70/(n.length*6-1)),gold)
+  target(s,'ranks',188,35,102,48,3)
+  if(s.sidebar&&s.sidebar.visible){
+    const active=s.sidebar.active
+    mark(ctx,'gift',258,34,2.2,active?gold:pink)
+    if(!active)sparkle(ctx,270,22,1.05,white)
+    target(s,'gift',258,34,43,48)
+  }
+  smallButton(ctx,'help',310,34);target(s,'help',310,34)
+  smallButton(ctx,s.muted?'quiet':'speaker',363,34);target(s,'mute',363,34)
+  logo(ctx,200,titleY+1.6*Math.sin(t*2),3.59+.39*tall)
+  sparkle(ctx,36,titleY-22,1.22,mint);sparkle(ctx,362,titleY+27,1.64,pink)
+  label(ctx,theme.name,200,wallY-33,21,c,'center','900')
+  for(const d of [-1,1]){
+    const a=200+62*d
+    for(let i=0;i<3;i++)rect(ctx,a+d*i*7-1,wallY-33-(8-i*2),3,16-4*i,c)
+  }
+  target(s,'gallery',200,wallY-32,188,36)
+  tint(ctx,200,mid,w*.82,theme.edge+'68')
+  panel(ctx,200-w/2-5,wallY-5,w+10,bottom-wallY+10,theme.edge,'#0d0b25',7)
+  brickPicture(ctx,lv.id,200,wallY,w,t)
+  target(s,'gallery',200,mid,w,bottom-wallY)
+  arrow(ctx,s,'theme',28,mid,-1,c);arrow(ctx,s,'theme',372,mid,1,c)
+  const nameY=bottom+28
+  label(ctx,'第 '+pad(lv.number)+' 关  ·  '+lv.name,200,nameY,17,white)
+  for(let i=0;i<4;i++){
+    const left=200+(i-1.5)*19
+    box(ctx,left-(i===lv.chapter?7:3),nameY+17,i===lv.chapter?14:6,5,1,i===lv.chapter?c:'#60548b')
+  }
+  const btnY=h-160
+  const a0=nameY+34,a1=btnY-63
+  if(a1-a0>=11){
+    const pos=u=>({x:200+100*Math.sin(2.3*u),y:a0+(a1-a0)*Math.abs(Math.cos(u*2.3))})
+    const b={...pos(t),dx:1,dy:0,trail:Array.from({length:6},(_,i)=>pos(t-(6-i)*.022))}
+    orb(ctx,b,4.45,palette[[1,6,4,8][Math.floor(t)%4]][0],s.skin)
+    paddle(ctx,200,a1+5,.4,s.skin[2])
+  }
+  primary(ctx,s,'play',p.done.length?'继续闯关':'开始游戏',btnY,260)
+  track(ctx,s,h-100)
+  panel(ctx,11,h-77,378,67,'#53408b','#191438',10)
+  const dock=[['gallery','book','图鉴',pink],['closet','skin','装扮',purple],['daily','date','每日挑战',mint],['ranks','trophy','榜单',gold],['replay','clip','高光',blue]]
+  dock.forEach(([key,type,title,color],i)=>{
+    const x=52+i*74
+    mark(ctx,type,x,h-55,type==='trophy'?1.77:2,color)
+    label(ctx,title,x,h-27,15,white)
+    if(i===2&&!R.today(p,s.day))circle(ctx,x+17,h-64,3.5,pink)
+    if(i===4&&s.bestClip)sparkle(ctx,x+15,h-64,.96,gold)
+    target(s,key,x,h-44,73,68)
+  })
+}
+function gallery(ctx,s){
+  const p=s.player,lv=level(s.selected),ch=s.chapter,theme=themes[ch],h=s.h
+  page(ctx,s,'关卡图鉴','已通关 '+p.done.length+' / 40     ·     已摘星 '+p.stars.length+' / 40',gold)
+  tabs(ctx,s,'chapter',themes.map(t=>t.short),ch,128,themes.map(t=>t.tint))
+  const step=(h-302)/5,anchor=170
+  for(let j=0;j<10;j++){
+    const id=ch*10+j,done=p.done.includes(id),active=R.available(p,id),star=p.stars.includes(id)
+    const x=18+(j%2)*186,y=anchor+Math.floor(j/2)*step,w=178,bh=step-10
+    const pick=lv.id===id,c=pick?theme.tint:active?'#66589e':'#3c3267'
+    panel(ctx,x,y,w,bh,c,pick?theme.bg[0]:active?'#231e4a':'#181436')
+    const k=Math.min(71,bh-6)
+    sprite(ctx,id,x+39,y+bh/2,k,active?1:.62)
+    const a=x+78
+    label(ctx,pad(j+1),a,y+bh*.32,14,active?theme.tint:dim,'left')
+    label(ctx,theme.names[j],a,y+bh*.67,15,active?white:lavender,'left')
+    if(star)mark(ctx,'star',x+151,y+bh*.31,1.45,gold)
+    else if(done)mark(ctx,'tick',x+151,y+bh*.31,1.65,mint)
+    else if(!active)mark(ctx,'lock',x+151,y+bh*.31,1.56,dim)
+    else if(pick)mark(ctx,'play',x+151,y+bh*.31,1.47,theme.tint)
+    target(s,'pick',x+w/2,y+bh/2,w,bh,id)
+  }
+  const win=p.done.includes(lv.id)
+  const goal=['主动接球 '+(3+Math.floor(lv.index/2))+' 次','接住 '+(2+Math.floor(lv.index/4))+' 次技能','单关 '+(180+lv.index*45)+' 连击','接回 '+(5+lv.index)+' 颗球'][ch]
+  label(ctx,'★  '+goal+' 并过关可摘星',200,h-110,15,gold)
+  primary(ctx,s,'play',(win?'重玩':'挑战')+'「'+lv.name+'」',h-56,300)
+}
+function closet(ctx,s){
+  const k=s.type,p=s.player,h=s.h,active=!!(s.sidebar&&s.sidebar.active),j=s.item
+  const a=R.goods[k],g=a[j],equipped=s.skin[k]===j,open=R.unlocked(p,k,j,active)
+  const max=R.goods.reduce((n,t)=>n+t.length,0)
+  page(ctx,s,'我的装扮','已收集 '+R.count(p,active)+' / '+max+'  ·  只改变外观')
+  tabs(ctx,s,'type',R.types,k,128)
+  const ph=Math.min(198,113+(h-680)*.42)
+  panel(ctx,20,170,360,ph,'#7e56ab','#281745',10)
+  const mid=170+ph*.5
+  tint(ctx,200,mid-12,ph*.81,'#a554f54a')
+  for(const d of [-1,1])for(let i=0;i<4;i++)
+    sparkle(ctx,200+(105+(i*15))*d,mid-15+23*Math.sin(i*3.6+s.clock+d),.9+(i%2)*.5,i%2?purple:gold)
+  preview(ctx,s,k,j,200,mid-14,1.65,true)
+  label(ctx,g[0]+(equipped?'   ·   使用中':open?'   ·   已解锁':'   ·   '+g[1]),200,mid+ph*.5-22,16,equipped?mint:open?white:gold)
+  const top=186+ph,step=Math.min(118,(h-top-117)/2)
+  a.forEach(([name],v)=>{
+    const x=19+(v%3)*123,y=top+Math.floor(v/3)*step,w=115,bh=step-10
+    const can=R.unlocked(p,k,v,active),on=s.skin[k]===v
+    panel(ctx,x,y,w,bh,v===j?gold:on?mint:can?'#6e55ad':'#413860',v===j?'#38234d':can?'#211c45':'#161332')
+    ctx.save();ctx.globalAlpha=can?1:.48
+    preview(ctx,s,k,v,x+w/2,y+bh*.40,k===2?.86:.98)
+    ctx.restore()
+    label(ctx,name,x+w/2,y+bh*.79,15,can?white:lavender)
+    if(on)mark(ctx,'tick',x+w-14,y+12,1.38,mint)
+    else if(!can)mark(ctx,'lock',x+w-14,y+13,1.23,lavender)
+    target(s,'item',x+w/2,y+bh/2,w,bh,v)
+  })
+  const runway=h-109-top-step*2
+  if(runway>43){
+    const yy=top+step*2+runway*.45
+    const text=R.types.map((_,idx)=>R.goods[idx][s.skin[idx]][0]).join('  ·  ')
+    label(ctx,'已穿戴    '+text,200,yy,14,lavender)
+  }
+  const gift=k===2&&j===5&&s.sidebar&&s.sidebar.visible
+  const text=equipped?'穿戴完毕':open?'换上「'+g[0]+'」':gift?'领取金色挡板':g[1]
+  if(equipped||open||gift)primary(ctx,s,equipped?'back':open?'equip':'gift',text,h-65,278)
+  else{
+    pill(ctx,s,'unlock',k===3&&j>=3?'去每日挑战':'去闯关',200,h-68,224,gold,true,undefined,52)
+    label(ctx,'达到条件后自动解锁',200,h-23,14,lavender)
   }
 }
-module.exports={make,render,cleanName}
+function daily(ctx,s){
+  const h=s.h,d=challenge(s.day),p=s.player,rec=R.today(p,s.day)
+  const tintColor=themes[level(d.stages[0]).chapter].tint
+  page(ctx,s,'每日挑战',s.day.split('-').join('  /  ')+'    ·    北京时间零点更新')
+  const ph=Math.min(384,h-407),top=111
+  panel(ctx,20,top,360,ph,tintColor,'#171334',11)
+  const first=level(d.stages[0]),w=Math.min(247,(ph-109)*372/HEIGHT)
+  label(ctx,'第 1 关   ·   '+first.name,200,top+27,19,tintColor)
+  brickPicture(ctx,first.id,200,top+50,w,s.clock,d.variant,46)
+  for(let i=1;i<3;i++){
+    const x=33+(i-1)*170,y=top+ph-34
+    sprite(ctx,d.stages[i],x+25,y,50)
+    label(ctx,(i+1)+'  '+level(d.stages[i]).name,x+55,y+1,15,white,'left')
+  }
+  const y=top+ph+(h-158-top-ph)*.5
+  label(ctx,'三关连打  ·  同一套图案  ·  不可续关',200,y-33,16,white)
+  label(ctx,rec?'今日最佳   '+rec.clears+'/3 关   ·   '+rec.broken+' 块   ·   '+rec.score+' 分':'不限次数，今天只记最好的一次',200,y+1,15,rec?gold:lavender)
+  label(ctx,p.dailyWins?'已完成 '+p.dailyWins+' 天  ·  「音符」已解锁':'首次通过三关，解锁「音符」消除特效',200,y+34,14,mint)
+  primary(ctx,s,'startDaily',rec?'再次挑战':'开始挑战',h-116,265)
+  pill(ctx,s,'ranks','查看今日榜',200,h-40,190,lavender,false,4)
+}
+function players(ctx,s){
+  const h=s.h
+  page(ctx,s,'切换玩家','进度、装扮和高光按玩家分开保存')
+  const step=Math.min(184,(h-238)/3),start=121+(h-238-step*3)*.5
+  R.names.forEach((name,i)=>{
+    const x=21+(i%2)*185,y=start+Math.floor(i/2)*step,active=s.data.who===i,p=s.data.profiles[i]
+    panel(ctx,x,y,172,step-13,active?mint:'#514489',active?'#163346':'#201b45')
+    sprite(ctx,i,x+86,y+(step-13)*.33,Math.min(82,step*.55))
+    label(ctx,'P'+(i+1)+'  '+name,x+86,y+(step-13)*.68,18,active?mint:white)
+    if(active)mark(ctx,'tick',x+150,y+19,1.58,mint)
+    label(ctx,p.history.length?p.done.length+' 张图鉴   ·   '+p.best.score+' 分':'尚未开局',x+86,y+(step-13)*.87,13,lavender)
+    target(s,'switch',x+86,y+(step-13)/2,172,step-13,i)
+  })
+  label(ctx,'同一台设备轮流玩，比比谁能连过更多关',200,h-90,15,white)
+  label(ctx,'仅保存在本机，不需要登录',200,h-55,14,lavender)
+}
+function ranks(ctx,s){
+  const h=s.h,k=s.category,day=k===4,rows=R.ranking(s.data,k,s.day)
+  page(ctx,s,'本机排行榜',day?s.day+'    ·    先比通关，再比击碎和得分':'每位玩家各项单局最佳  ·  不含每日挑战')
+  extra(ctx,s,'history','list')
+  tabs(ctx,s,'rankTab',R.pages,k,126)
+  const step=Math.min(88,(h-282)/6),top=172
+  if(!rows.length){
+    icon(ctx,'trophy',200,h*.45-43,5)
+    label(ctx,day?'今天还没有挑战成绩':'暂时还没有成绩',200,h*.45+24,21,white)
+    label(ctx,'完成一局后，这里会记录你的成绩',200,h*.45+61,15,lavender)
+  }
+  rows.forEach((row,i)=>{
+    const y=top+i*step,bh=step-9,me=row.player===s.data.who
+    panel(ctx,18,y,364,bh,me?'#49bbba':'#493b7f',me?'#143340':'#1e1842')
+    const cy=y+bh/2
+    digits(ctx,row.place,43,cy,2.5,[gold,blue,'#ffa77b'][row.place-1]||lavender,'center')
+    sprite(ctx,row.player,84,cy,Math.min(50,bh-10))
+    label(ctx,'P'+(row.player+1)+'  '+row.name,116,cy,16,me?mint:white,'left')
+    const txt=day?row.clears+'/3 关   '+row.broken+' 块':String(row.value)+' '+['关','连击','块','分'][k]
+    label(ctx,txt,361,day?cy-10:cy,day?14:18,gold,'right')
+    if(day)label(ctx,row.score+' 分',361,cy+11,13,lavender,'right')
+  })
+  label(ctx,day?'今日最好成绩  ·  北京时间零点换题':'仅统计实际对局  ·  续关合并为同一局',200,h-93,14,lavender)
+  pill(ctx,s,'players','切换玩家',105,h-46,170,lavender)
+  pill(ctx,s,day?'daily':'history',day?'去挑战':'我的记录',295,h-46,170,mint,true)
+}
+function history(ctx,s){
+  const p=s.player,h=s.h,start=s.historyPage*5,parts=Math.max(1,Math.ceil(p.history.length/5))
+  page(ctx,s,'我的记录',R.names[s.data.who]+'  ·  最近 15 局')
+  const step=Math.min(114,(h-231)/5)
+  if(!p.history.length)label(ctx,'你还没有完成过一局',200,h*.46,18,white)
+  p.history.slice(start,start+5).forEach((row,i)=>{
+    const y=119+i*step,x=20,bh=step-11,date=new Date(row.at+8*3600000)
+    panel(ctx,x,y,360,bh,row.day?'#618ca8':'#4e4188')
+    sprite(ctx,row.first,56,y+bh/2,Math.min(52,bh-6))
+    const stamp=pad(date.getUTCMonth()+1)+'/'+pad(date.getUTCDate())+' '+pad(date.getUTCHours())+':'+pad(date.getUTCMinutes())
+    label(ctx,(row.day?'每日挑战':'普通闯关')+(row.revived?' · 续关':''),94,y+bh*.31,16,row.day?mint:white,'left')
+    label(ctx,stamp,362,y+bh*.31,13,lavender,'right')
+    label(ctx,row.clears+' 关   '+row.combo+' 连击   '+row.broken+' 块',94,y+bh*.7,row.broken>9999?11:12.5,lavender,'left')
+    label(ctx,row.score+' 分',362,y+bh*.7,14,gold,'right')
+  })
+  if(s.historyPage>0)arrow(ctx,s,'historyPage',88,h-65,-1)
+  label(ctx,(s.historyPage+1)+'  /  '+parts,200,h-65,17,mint)
+  if(s.historyPage+1<parts)arrow(ctx,s,'historyPage',312,h-65,1)
+}
+function help(ctx,s){
+  const h=s.h
+  page(ctx,s,'怎么玩','拖动挡板，保住最后一颗球')
+  const rows=[
+    ['play',mint,'先往右接球','球会随机变色，只有撞到同色方块才会消除。'],
+    ['fork',gold,'再接金色分裂','接到技能才会分裂。球越多，音乐越清晰。'],
+    ['star',pink,'滑动接球给护环续时','每接住一颗最多续半秒，停手后球会陆续落下。'],
+    ['bolt',blue,'接闪电收尾','普通闪电清同色，最后的彩虹闪电能清场。'],
+    ['book',purple,'过关点亮图鉴','清空后按提示再接一球。达成额外目标可摘星。'],
+    ['clip',mint,'留住高光','结算后点高光回看，主页保留最精彩的一段。']
+  ]
+  const step=Math.min(104,(h-223)/6)
+  rows.forEach(([type,c,title,text],i)=>{
+    const y=122+i*step
+    mark(ctx,type,37,y+4,1.7,c)
+    label(ctx,title,64,y+4,18,white,'left')
+    label(ctx,text,27,y+33,14,lavender,'left','normal')
+  })
+  if(s.preview)pill(ctx,s,'practice','续关演练',103,h-64,160,lavender)
+  pill(ctx,s,'back','知道了',s.preview?291:200,h-64,s.preview?170:240,mint,true)
+}
+function overlay(ctx,s){
+  const r=s.round,y=s.h*.5,paused=s.mode==='paused',lv=level(r.stage),daily=!!r.daily
+  rect(ctx,0,0,400,s.h,'rgba(7,4,29,.78)')
+  const bh=paused?404:510
+  panel(ctx,24,y-bh/2,352,bh,'#8966e9','#191435',14)
+  const title=paused?'已暂停':r.finished?'今日三关全通！':s.exited?'本局结算':'球全部漏掉了'
+  label(ctx,title,200,y-bh/2+45,26,gold,'center','900')
+  for(const d of [-1,1])sparkle(ctx,200+d*128,y-bh/2+44,1.45,mint)
+  const score=String(r.score).padStart(6,'0')
+  const a=y-bh/2+101
+  digits(ctx,score,200,a,Math.min(5.35,291/(score.length*6-1)),white,'center')
+  if(paused){
+    label(ctx,'♪  '+s.song.title+'  ·  '+s.song.bpm+' BPM',200,y-56,15,lavender)
+    label(ctx,(daily?'每日挑战  '+(r.wave+1)+'/3':lv.theme.name+'  '+pad(lv.number))+'  ·  '+lv.name,200,y-17,18,lv.theme.tint)
+    const g=r.goal
+    label(ctx,daily?'今日固定三关，中途结束也会记录成绩':g.done?'★  本关目标已达成，过关即可摘星':'☆  '+g.title+'  '+g.amount+' / '+g.need+'  并过关',200,y+16,15,gold)
+    primary(ctx,s,'resume','继续游戏',y+78,242)
+    label(ctx,'结束本局并结算',200,y+159,16,lavender)
+    target(s,'finish',200,y+159,222,52)
+    return
+  }
+  const info=s.practice?'续关演练  ·  不计成绩':daily?'每日挑战  ·  '+r.daily.day:
+    s.record?'本机个人新高分':r.revived?'普通闯关  ·  已续关':lv.theme.name+'  ·  '+lv.name
+  label(ctx,info,200,a+38,15,s.record?gold:lavender)
+  const vals=[['通关',r.wavesCleared],['最高连击',r.bestCombo],['击碎',r.broken],['最高球数',r.peakBalls]]
+  vals.forEach(([k,v],i)=>{
+    const x=80+i*80
+    label(ctx,k,x,y-74,14,lavender)
+    digits(ctx,v,x,y-44,Math.min(2.5,69/(String(v).length*6-1)),mint,'center')
+  })
+  const wins=r.cleared.reduce((n,c)=>n+(c.star?1:0),0)
+  const note=!r.hits?'开局先往右接球，再接金色分裂':!r.phase?'接住金色技能，球才会分裂':daily?(r.finished?'三关挑战完成，成绩已记录':'今天可以重试，保留最好成绩'):wins?'本局摘星 '+wins+' 次':'主动接球，护环能维持更久'
+  label(ctx,note,200,y+1,16,white)
+  if(s.unlocks.length){
+    panel(ctx,79,y+17,242,34,'#7b509e','#392552',5)
+    mark(ctx,'gift',102,y+34,1.44,pink)
+    label(ctx,'新装扮 ×'+s.unlocks.length+'   去试穿',202,y+35,15,gold)
+    ctx.save();ctx.translate(296,y+34);ctx.scale(-1,1);mark(ctx,'back',0,0,1.18,gold);ctx.restore()
+    target(s,'rewards',200,y+34,242,40)
+  }
+  else label(ctx,'♪  '+s.song.title+'  ·  '+s.song.bpm+' BPM',200,y+33,14,lavender)
+  primary(ctx,s,'retry',daily?'再次挑战':'再来一局',y+94,248)
+  if(s.runClip&&!s.practice){
+    pill(ctx,s,'replay',r.peakBalls>1?'本局高光':'本局回看',123,y+165,143,pink,true)
+    pill(ctx,s,'ranks',daily?'今日榜':'本机榜单',277,y+165,143,mint,false,daily?4:3)
+  }else if(!s.practice)pill(ctx,s,'ranks','本机榜单',200,y+165,232,mint)
+  else label(ctx,'演练不会留下回放',200,y+165,15,lavender)
+  label(ctx,'返回首页',200,y+217,17,lavender)
+  target(s,'home',200,y+217,192,46)
+}
+// The only video surface. It draws game state, never controls or player data.
+function film(ctx,player,w,h){
+  const r=player.round,c=player.clip,t=r.time,lv=level(r.stage),cc=lv.theme.tint
+  ctx.save();ctx.scale(w/400,h/711.11111)
+  sky(ctx,712,t,true)
+  logo(ctx,87,37,1.71)
+  label(ctx,lv.theme.name+'  ·  '+lv.name,383,37,16,cc,'right')
+  const y=80,bh=537
+  field(ctx,{round:r,layout:{boardY:y,floor:bh},skin:c.skin})
+  const segment=r.balls.length>1?'球数':r.peakBalls>1?'剩余球数':'弹球'
+  const stats=[[segment,r.balls.length,pink],['连击',r.combo,mint],['击碎',r.broken,gold]]
+  for(let i=0;i<3;i++){
+    const [text,n,color]=stats[i],x=74+126*i
+    label(ctx,text,x,644,14,color)
+    digits(ctx,n,x,674,Math.min(3.65,105/(6*String(n).length-1)),white,'center')
+  }
+  rect(ctx,0,706,400,5,'#332454')
+  rect(ctx,0,706,400*player.elapsed/c.duration,5,cc)
+  ctx.restore()
+}
+function replay(ctx,s){
+  const h=s.h,p=s.playback,v=s.video
+  page(ctx,s,s.fromClip==='home'?'我的高光':p&&p.clip.peak>1?'本局高光':'本局回看')
+  if(!p){
+    sprite(ctx,s.data.who,200,h*.41,135)
+    label(ctx,'还没有高光',200,h*.41+98,23,gold)
+    label(ctx,'接住金色技能，第一次分裂后自动留片',200,h*.41+139,15,white)
+    primary(ctx,s,'play','开始游戏',h-115)
+    return
+  }
+  extra(ctx,s,'mute',s.muted?'quiet':'speaker')
+  const fh=Math.min(h-244,622),fw=fh*9/16,y=81,x=200-fw/2
+  panel(ctx,x-4,y-4,fw+8,fh+8,'#7663bb',dark,6)
+  ctx.save();ctx.translate(x,y);film(ctx,p,fw,fh);ctx.restore()
+  if(!s.running&&!v.busy){
+    circle(ctx,200,y+fh/2,30,'#130b36cd')
+    icon(ctx,'play',203,y+fh/2,2.51,white)
+  }
+  target(s,'toggleReplay',200,y+fh/2,fw,fh)
+  const a=y+fh
+  label(ctx,v.busy?'正在制作视频  '+Math.floor(100*v.progress)+'%':(s.running?'轻触画面暂停':p.done?'轻触画面重播':'轻触画面继续')+'    '+p.elapsed.toFixed(1)+' / '+p.clip.duration.toFixed(1)+' 秒',200,a+28,14,lavender)
+  if(!s.canExport){
+    label(ctx,'峰值 '+p.clip.peak+' 球   ·   片段击碎 '+p.clip.broken+' 块',200,a+74,18,mint)
+    return
+  }
+  if(v.busy){
+    pill(ctx,s,'stopExport','取消制作',200,a+76,200,lavender)
+    label(ctx,'请保持窗口在前台',200,a+120,14,lavender)
+  }else if(v.file){
+    if(v.share){
+      pill(ctx,s,'download','保存视频',108,a+76,164,mint,true)
+      pill(ctx,s,'share','系统分享',292,a+76,164,pink)
+    }else pill(ctx,s,'download','保存视频',200,a+76,230,mint,true)
+    label(ctx,v.message||'视频已生成，可保存后自行发布到抖音',200,a+121,14,lavender)
+  }else{
+    pill(ctx,s,'export','生成竖屏视频',200,a+76,238,mint,true)
+    label(ctx,v.message||'只导出游戏画面和游戏声，不会自动发布',200,a+121,14,lavender)
+  }
+}
+function rewards(ctx,s){
+  const n=s.unlocks.length,h=s.h,rows=Math.ceil(n/3)
+  page(ctx,s,'本局新装扮','已解锁 '+n+' 款   ·   点选装扮可试穿',gold)
+  const step=Math.min(149,(h-220)/rows),top=119+(h-220-step*rows)*.38
+  s.unlocks.forEach((id,i)=>{
+    const k=Math.floor(id/10),j=id%10
+    const x=19+(i%3)*123,y=top+Math.floor(i/3)*step,w=115,bh=step-10,using=s.skin[k]===j
+    panel(ctx,x,y,w,bh,using?mint:'#6d549c',using?'#1c3947':'#211b48')
+    label(ctx,R.types[k],x+w/2,y+bh*.18,13,lavender)
+    preview(ctx,s,k,j,x+w/2,y+bh*.48,k===2?.86:.98)
+    label(ctx,R.goods[k][j][0],x+w/2,y+bh*.82,16,using?mint:white)
+    if(using)mark(ctx,'tick',x+w-14,y+12,1.3,mint)
+    target(s,'reward',x+w/2,y+bh/2,w,bh,id)
+  })
+  primary(ctx,s,'back','返回结算',h-61,238)
+}
+const screens={home,gallery,closet,daily,players,ranks,history,help,replay,rewards}
+module.exports={screens,overlay,film,mark,sprite,brickPicture}
+
+})
+define('./panels.js',(module,require)=>{
+'use strict'
+const art=require('./art.js')
+const {box,rect,label,digits,button,icon,white,mint,gold,lavender}=art
+
+// Douyin's 38 x 28 video template, scaled uniformly to 24px in a 60px button.
+// https://sf1-cdn-tos.douyinstatic.com/obj/microapp/frontend/docs/images/microapp.pdf
+function videoMark(ctx,x,y){
+  ctx.save()
+  ctx.translate(x-19*24/28,y+12)
+  ctx.scale(24/28,-24/28)
+  ctx.fillStyle=white
+  ctx.beginPath()
+  ctx.moveTo(0,22.7907)
+  ctx.bezierCurveTo(0,25.6677,2.3069,28,5.1525,28)
+  ctx.lineTo(25.1186,28)
+  ctx.bezierCurveTo(27.9643,28,30.2712,25.6677,30.2712,22.7907)
+  ctx.lineTo(30.2712,21.9713)
+  ctx.bezierCurveTo(30.2712,21.5109,30.7359,21.1959,31.1636,21.3664)
+  ctx.lineTo(34.4783,22.6885)
+  ctx.bezierCurveTo(36.1689,23.3627,38,22.1029,38,20.2655)
+  ctx.lineTo(38,7.7888)
+  ctx.bezierCurveTo(38,5.9369,36.1421,4.6765,34.4471,5.3786)
+  ctx.lineTo(31.1715,6.7353)
+  ctx.bezierCurveTo(30.7428,6.9129,30.2712,6.5978,30.2712,6.1337)
+  ctx.lineTo(30.2712,5.2093)
+  ctx.bezierCurveTo(30.2712,2.3323,27.9643,0,25.1186,0)
+  ctx.lineTo(5.1525,0)
+  ctx.bezierCurveTo(2.3069,0,0,2.3323,0,5.2093)
+  ctx.lineTo(0,22.7907)
+  ctx.moveTo(20.6217,11.8207)
+  ctx.bezierCurveTo(22.2048,12.8475,22.2048,15.1645,20.6217,16.1913)
+  ctx.lineTo(14.9707,19.8563)
+  ctx.bezierCurveTo(13.2378,20.9802,10.9487,19.7365,10.9487,17.6711)
+  ctx.lineTo(10.9487,10.3409)
+  ctx.bezierCurveTo(10.9487,8.2755,13.2378,7.0317,14.9707,8.1556)
+  ctx.lineTo(20.6217,11.8207)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+}
+function action(ctx,y,text,ad=false){
+  const edge=ad?'#4935a3':'#146b87', fill=ad?'#6844cb':'#086378'
+  box(ctx,56,y-26,288,60,9,'#080625')
+  box(ctx,56,y-30,288,60,9,edge)
+  box(ctx,56,y-30,288,56,9,fill)
+  rect(ctx,65,y-30,270,3,ad?'#b193ff':'#51efd5')
+  if(ad)videoMark(ctx,95,y-1)
+  label(ctx,text,ad?222:200,y,20,white,'center','900')
+}
+function card(ctx,s,title){
+  const y=s.h/2
+  rect(ctx,0,0,400,s.h,'rgba(6,4,25,.80)')
+  box(ctx,27,y-205,346,426,17,'#08061f')
+  box(ctx,29,y-210,342,422,16,'#906efa')
+  box(ctx,32,y-207,336,416,14,'#211b4a')
+  box(ctx,37,y-202,326,405,10,'#151230')
+  label(ctx,title,200,y-161,26,gold,'center','900')
+  art.sparkle(ctx,68,y-161,1.3,mint)
+  art.sparkle(ctx,332,y-161,1.3,mint)
+  return y
+}
+
+function gift(ctx,s){
+  const f=s.sidebar,active=f.active, ready=f.fromSidebar
+  const y=card(ctx,s,'侧边栏好礼')
+  const fromCloset=s.stack[s.stack.length-1]==='closet'
+  art.paddle(ctx,200,y-112,.8,true)
+  label(ctx,active?'已领取金色挡板':'今日限定 · 金色挡板',200,y-65,21,gold)
+  label(ctx,active?'今天可以在装扮里随时换上金板。':'只改变外观，接球范围保持不变。',200,y-34,15,lavender)
+  const lines=active?['明天从首页侧边栏回来','还可以再领一天。']:
+    ready?['已从侧边栏进入','点击领取，马上换上金色挡板。']:
+    ['打开首页侧边栏，找到「碎拍弹球」','点游戏图标回来，再领今天的奖励。']
+  lines.forEach((line,i)=>label(ctx,line,200,y+5+i*25,16,white))
+  if(s.sideError)label(ctx,s.sideError,200,y+57,14,gold)
+  else if(s.preview)label(ctx,'本地模拟 · 不会打开抖音',200,y+57,14,mint)
+  action(ctx,y+106,active?(fromCloset?'返回装扮':'返回首页'):ready?'领取金色挡板':s.preview?'模拟从侧边栏进入':'前往侧边栏')
+  if(!active)label(ctx,fromCloset?'暂不领取，返回装扮':'暂不领取，返回首页',200,y+169,16,lavender)
+}
+
+function offer(ctx,s){
+  const r=s.round
+  if(s.mode==='demo'){
+    const y=card(ctx,s,'激励视频演练')
+    label(ctx,'本地模拟，不播放广告，也不计费。',200,y-106,16,lavender)
+    label(ctx,'选一个结果，查看玩家会遇到的情况。',200,y-76,15,white)
+    action(ctx,y-15,'模拟完整观看')
+    action(ctx,y+59,'模拟提前关闭')
+    action(ctx,y+133,'模拟加载失败')
+    return
+  }
+  if(s.mode==='revived'){
+    const y=card(ctx,s,'已补回 8 颗球')
+    label(ctx,s.rewardMessage,200,y-102,16,mint)
+    label(ctx,'第 '+(r.wave+1)+' 关',200,y-47,24,white)
+    digits(ctx,r.score,200,y+4,4.1,gold,'center')
+    label(ctx,'方块、分数、技能和音乐进度已保留',200,y+48,15,lavender)
+    button(ctx,'继续游戏',200,y+107,244,s.clock)
+    label(ctx,'返回首页',200,y+171,16,lavender)
+    return
+  }
+  const y=card(ctx,s,r.left?'还剩 '+r.left+' 块':'还差最后一接')
+  digits(ctx,r.score,200,y-109,Math.min(5,285/(String(r.score).length*6-1)),white,'center')
+  label(ctx,(s.practice?'演练 · ':'')+'第 '+(r.wave+1)+' 关   ·   最高 '+r.peakBalls+' 球',200,y-70,16,mint)
+  label(ctx,s.rewardMessage||'保留分数和技能，每局仅可续关一次',200,y-39,15,lavender)
+  action(ctx,y+16,s.mode==='request'?'正在加载广告…':s.preview?'模拟看广告续 8 球':'看广告续 8 球',true)
+  action(ctx,y+90,'免费再来一局')
+  label(ctx,s.practice?'查看结算':'查看结算与高光',200,y+163,17,white)
+}
+
+module.exports={gift,offer}
+
+})
+define('./sidebar.js',(module,require)=>{
+'use strict'
+
+// game.js forwards each tt.onShow, including warm starts.
+module.exports = function createSidebar(tt) {
+  const key = 'beatburst.sidebar.gold.v1'
+  const today = () => new Date().toDateString()
+  let visible = false, visitDay = '', claimedDay = ''
+  try { claimedDay = tt.getStorageSync(key) } catch (_) {}
+
+  if (tt && typeof tt.checkScene === 'function') {
+    try {
+      tt.checkScene({
+        scene: 'sidebar',
+        success: res => { visible = !!res && res.isExist === true },
+        fail: () => { visible = false }
+      })
+    } catch (_) { visible = false }
+  }
+
+  return {
+    get visible() { return visible },
+    get active() { return claimedDay === today() },
+    get fromSidebar() { return visitDay === today() },
+    update(opts) {
+      visitDay = opts && opts.launch_from === 'homepage' && opts.location === 'sidebar_card'
+        ? today() : ''
+    },
+    claim() {
+      const day = today()
+      if (!visible || visitDay !== day || claimedDay === day) return false
+      try { tt.setStorageSync(key, day) } catch (_) { return false }
+      claimedDay = day
+      return true
+    },
+    go(failed) {
+      const fail = () => { if (typeof failed === 'function') failed() }
+      if (!visible || typeof tt.navigateToScene !== 'function') return fail()
+      try { tt.navigateToScene({ scene: 'sidebar', fail }) } catch (_) { fail() }
+    }
+  }
+}
 
 })
 define('./core.js',(module,require)=>{
 'use strict'
 const {Round,clamp}=require('./round.js')
 const {shuffle}=require('./playlist.js')
-const {pattern,HEIGHT}=require('./levels.js')
+const {dayKey,challenge,randomStream,level}=require('./levels.js')
 const art=require('./art.js')
-const {white,lavender,mint,gold,rect,box,label,digits,button,icon}=art
-const canLeave=f=>f.native && f.supported && !f.removed
-
-function rankPanel(ctx,s){
-  const y=s.h/2, f=s.friends, showing=s.mode==='ranks'
-  const top=y-(showing?296:226), height=2*(y-top)
-  rect(ctx,0,0,400,s.h,'rgba(6,4,25,.84)')
-  box(ctx,24,top+6,352,height,16,'#090624')
-  box(ctx,24,top,352,height,16,'#8d72f2')
-  box(ctx,27,top+3,346,height-6,13,'#211b4a')
-  box(ctx,32,top+8,336,height-16,9,'#151230')
-  icon(ctx,'trophy',97,top+39,2.1)
-  label(ctx,'好友模拟榜',200,top+40,26,gold,'center','900')
-  label(ctx,'×',340,top+37,28,lavender)
-  const back=s.beforeRank==='end'?'返回结算':'返回首页'
-  if(showing){
-    label(ctx,'对手分数由游戏生成，不代表真实战绩',200,y-218,14,white)
-    if(f.status){
-      label(ctx,f.status,200,y-46,18,mint)
-      label(ctx,'不加入好友榜也能正常游戏',200,y-12,14,lavender)
-    }else f.draw(ctx,44,y-201)
-    button(ctx,s.beforeRank==='end'?'再来一局':'开始游戏',200,y+202,228,s.clock)
-    label(ctx,back,canLeave(f)?124:200,y+262,16,lavender)
-    if(canLeave(f))label(ctx,'退出好友榜',276,y+262,16,lavender)
-  }else if(s.mode==='leave'){
-    label(ctx,'确认退出好友模拟榜？',200,y-96,21,white)
-    label(ctx,'退出后会移除你在抖音云端的参与标记。',200,y-46,14,lavender)
-    label(ctx,'好友下次打开榜单时将看不到你的昵称。',200,y-17,14,lavender)
-    button(ctx,'确认退榜',200,y+61,228,s.clock,true)
-    label(ctx,'取消',200,y+151,18,white)
-  }else{
-    label(ctx,'对手分数由游戏生成，不代表真实战绩',200,y-131,15,mint)
-    label(ctx,'允许使用你和同玩好友的抖音昵称吗？',200,y-85,15,white)
-    label(ctx,'只有双方都加入，才会向彼此显示昵称。',200,y-59,15,white)
-    label(ctx,'抖音云端只保存参与标记，不上传分数。',200,y-18,14,lavender)
-    label(ctx,'可随时退出，不加入也能玩。',200,y+6,14,lavender)
-    button(ctx,'同意并查看',200,y+69,228,s.clock)
-    box(ctx,86,y+116,228,42,7,'#8672cd')
-    box(ctx,88,y+118,224,38,6,'#31295d')
-    label(ctx,s.startIntent?'直接开玩':'暂不加入',200,y+137,18,white)
-    if(canLeave(f))label(ctx,'已加入？退出好友榜',200,y+185,14,lavender)
-  }
-}
-
-function overlay(ctx,s) {
-  const help=s.mode==='help', end=s.mode==='end'
-  const y=s.h/2
-  rect(ctx,0,0,400,s.h,'rgba(6,4,25,.83)')
-  box(ctx,27,y-208,346,428,17,'#08061f')
-  box(ctx,29,y-210,342,422,16,'#8d72f2')
-  box(ctx,32,y-207,336,416,14,'#211b4a')
-  box(ctx,37,y-202,326,405,10,'#151230')
-  const title=help?'怎么玩':end?'球全部漏掉了':'已暂停'
-  label(ctx,title,200,y-160,30,gold,'center','900')
-  art.sparkle(ctx,97,y-164,1.6,mint)
-  art.sparkle(ctx,302,y-164,1.6,mint)
-  if(help){
-    const hints=[
-      ['左右滑动接球','球会随机换色，只打同色块。漏光就结束。'],
-      ['接住金色技能，分裂出更多球','青色护环能让球在砖墙里多弹几次。'],
-      ['滑动接球，给护环续时','每颗最多续半秒。停手后，球会分批落下。'],
-      ['接闪电清同色，接彩虹闪电清场','停手时清空方块，再滑动接一颗球过关。']
-    ]
-    hints.forEach(([head,text],i)=>{
-      const yy=y-112+i*55
-      digits(ctx,i+1,65,yy,2.32,mint)
-      label(ctx,head,87,yy+1,17,white,'left')
-      label(ctx,text,57,yy+25,14,lavender,'left','normal')
-    })
-    button(ctx,'知道了',200,y+142,232,s.clock)
-    return
-  }
-  const r=s.round
-  const score=String(r.score).padStart(6,'0')
-  digits(ctx,score,200,y-96,Math.min(5.9,300/(score.length*6-1)),white,'center')
-  label(ctx,'♪  '+s.song.title+'  ·  '+s.song.bpm+' BPM',200,y-61,14,lavender)
-  if(end){
-    const vals=[['已通关',r.wavesCleared],['击碎方块',r.broken],['最高球数',r.peakBalls]]
-    vals.forEach(([key,value],i)=>{
-      const x=105+95*i
-      label(ctx,key,x,y-28,14,lavender)
-      digits(ctx,value,x,y+1,Math.min(2.45,88/(String(value).length*6-1)),mint,'center')
-    })
-  }else{
-    label(ctx,'第 '+(r.wave+1)+' 关  ·  剩余 '+r.left+' 块',200,y-28,17,white)
-    label(ctx,r.awaitingReturn?'滑动接住一颗球过关':'滑动接球延长护环，漏掉最后一颗就结束',200,y+2,15,lavender)
-  }
-  button(ctx,end?'再来一局':'继续游戏',200,y+76,238,s.clock)
-  const split=end && s.friends
-  icon(ctx,'home',split?82:156,y+160,1.52,lavender)
-  label(ctx,'返回首页',split?140:214,y+161,17,lavender)
-  if(split)art.rankButton(ctx,273,y+160)
-}
+const panels=require('./panels.js')
+const menu=require('./menus.js')
+const records=require('./records.js')
+const replay=require('./replay.js')
 
 module.exports=function createGame(opts) {
-  const s={mode:'home',clock:0,round:null,best:opts.best||0,muted:!!opts.muted,homeTiles:pattern(0),friends:opts.friends}
-  const audio=opts.audio
-  const next=shuffle(opts.musicRandom)
-  function cue(){
-    if(s.nextSong)return
-    s.nextSong=next()
-    if(audio && audio.prepare)audio.prepare(s.nextSong)
-  }
-  cue()
+  const data=records.read(opts.data)
+  const now=opts.now||Date.now
+  const s={mode:'home',clock:0,data,round:null,muted:data.muted,sidebar:opts.sidebar,
+    preview:typeof opts.practice==='function',targets:[],day:dayKey(now()),stack:[],category:0,
+    canExport:!!opts.exporter,video:{},type:0,item:0}
+  const audio=opts.audio,next=shuffle(opts.musicRandom)
   const fx={sound:name=>audio.sfx(name),buzz:()=>opts.vibrate()}
-  let pointer=false
+  const gold=()=>!!(s.sidebar&&s.sidebar.active)
+  const offerOpen=()=>['offer','request','demo','revived'].includes(s.mode)
+  let pointer=false,adTap=false,recording=null,pageClock=-10,downAt=null
+  const clips=[]
+  function notify(text){s.toast=text;s.until=s.clock+1.85}
+  function save(){
+    data.muted=s.muted
+    try{if(opts.save(data)===false)throw Error()}catch(_){notify('本机存储不可用，本次进度仅保留到关闭')}
+  }
+  function who(){
+    s.player=data.profiles[data.who]
+    s.skin=records.equip(s.player,gold())
+    s.selected=s.player.last
+    if(!records.available(s.player,s.selected))s.selected=0
+    s.chapter=level(s.selected).chapter
+    if(clips[data.who]===undefined){
+      let c
+      try{c=opts.loadClip&&opts.loadClip(data.who)}catch(_){}
+      clips[data.who]=replay.valid(c)?c:null
+    }
+    s.bestClip=clips[data.who]
+  }
+  function cue(){
+    if(!s.nextSong)s.nextSong=next()
+    if(audio.prepare)audio.prepare(s.nextSong)
+  }
+  who();cue()
   function resize(w,h,top=0,bottom=0){
     const avail=Math.max(1,h-top-bottom)
     s.scale=Math.min(w/400,avail/680)
     s.h=clamp(avail/s.scale,680,924)
-    s.w=w; s.height=h
-    s.ox=(w-s.scale*400)/2; s.oy=top+(avail-s.scale*s.h)/2
-    const wallY=205+.22*(s.h-700)
-    s.layout={wallY,btnY:s.h-106,logo:Math.min(4.12,3.65+(s.h-680)/220),
-      wallScale:clamp((s.h-245-wallY)/HEIGHT,.65,1),boardY:96,floor:s.h-202}
-    if(s.round)s.round.setFloor(s.layout.floor)
+    s.w=w;s.height=h
+    s.ox=(w-s.scale*400)/2;s.oy=top+(avail-s.scale*s.h)/2
+    s.layout={boardY:106,floor:s.h-202,btnY:s.h-160}
+    if(s.round&&!s.round.daily&&s.layout.floor!==s.round.floor)s.round.setFloor(s.layout.floor)
   }
-  function save(){ opts.save({best:s.best, muted:s.muted}) }
-  const inRank=()=>s.mode==='invite'||s.mode==='ranks'||s.mode==='leave'
-  function closeRank(){
-    s.friends.close()
-    s.mode=s.beforeRank
+  function mode(name){
+    s.mode=name;s.targets=[];s.toast='';pointer=false;adTap=false;downAt=null
   }
-  function showRank(){
-    s.mode='ranks'
-    s.friends.open(s.best)
+  function push(name){s.stack.push(s.mode);mode(name)}
+  function home(){
+    if(s.mode==='request' && opts.rewarded.cancel)opts.rewarded.cancel()
+    audio.stop();cue()
+    if(s.round&&!s.practice&&!s.round.daily)s.selected=s.player.last
+    s.skin=records.equip(s.player,gold())
+    s.chapter=level(s.selected).chapter
+    s.round=null;s.practice=false;s.runClip=null;recording=null;s.stack=[]
+    mode('home')
   }
-  function selectRank(startIntent=false){
-    if(!s.friends)return
-    s.beforeRank=s.mode
-    s.startIntent=startIntent
-    s.offered=true
-    if(s.friends.native && s.friends.supported)s.mode='invite'
-    else showRank()
+  function back(){
+    if(s.mode==='replay')closeReplay()
+    if(s.mode==='demo'){openOffer();return}
+    if(s.mode==='offer'||s.mode==='request'){settle();return}
+    if(s.mode==='paused'){resume();return}
+    if(s.stack.length)mode(s.stack.pop())
+    else home()
   }
-  function chooseGame(){
-    if(s.friends && s.friends.native && s.friends.supported && !s.offered)selectRank(true)
-    else start()
+  function chapter(n){
+    s.chapter=(n+4)%4
+    const start=s.chapter*10,p=s.player
+    let id=start
+    while(id<start+9&&p.done.includes(id))id++
+    s.selected=id
   }
-  function start(){
-    if(inRank())closeRank()
-    s.song=s.nextSong
-    s.nextSong=null
-    s.round=new Round(s.layout.floor,fx,opts.random)
-    s.record=false
-    s.mode='playing'
+  function start(daily=false,startId=s.selected){
+    if(s.mode==='request'&&opts.rewarded.cancel)opts.rewarded.cancel()
+    s.stack=[];s.practice=false;s.rewardMessage='';s.runClip=null
+    cue();s.song=s.nextSong;s.nextSong=null
+    const d=daily?challenge(dayKey(now())):null
+    const seed=d?d.seed:Math.floor((opts.random||Math.random)()*4294967296)
+    // The daily board uses one logical playfield on every aspect ratio.
+    const r=s.round=new Round(d?610:s.layout.floor,fx,randomStream(seed),{daily:d,start:startId})
+    s.skin=records.equip(s.player,gold())
+    s.runSkin=s.skin.slice()
+    recording=replay.capture(r,s.song,s.skin)
+    s.unlocks=[];s.before={score:s.player.best.score,owned:records.owned(s.player,gold())}
+    s.record=s.exited=false;s.runId=++data.serial
+    mode('playing')
     audio.stop();audio.energy(0);audio.play(0)
   }
+  function storeClip(){
+    if(s.practice||!recording)return
+    const c=recording.clip()
+    if(!c)return
+    s.runClip=c
+    if(c.peak<2||!replay.valid(c))return
+    const b=s.bestClip
+    if(b&&(c.peak<b.peak||c.peak===b.peak&&c.broken<=b.broken))return
+    s.bestClip=clips[data.who]=c
+    if(opts.saveClip)try{if(opts.saveClip(data.who,c)===false)throw Error()}catch(_){
+      notify('空间不足，这段高光仅能在本次打开时回看')
+    }
+  }
+  function checkpoint(){
+    const r=s.round
+    if(s.practice||!r)return
+    if(r.time>0&&r.score){
+      records.commit(s.player,r,s.runId,now())
+      s.record=!r.daily&&r.score>s.before.score
+      s.unlocks=records.owned(s.player,gold()).filter(n=>!s.before.owned.includes(n))
+      save()
+    }
+    storeClip()
+  }
+  function conclude(exited=false){
+    const r=s.round
+    audio.stop();s.exited=exited
+    mode('end')
+    checkpoint()
+    if(!exited&&(opts.rewarded||s.preview)&&r.canRevive())openOffer()
+    else cue()
+  }
+  function settle(){
+    if(s.mode==='request'&&opts.rewarded&&opts.rewarded.cancel)opts.rewarded.cancel()
+    mode('end');cue()
+  }
+  function openOffer(){
+    mode('offer')
+    s.rewardMessage=s.preview?'本地模拟 · 续关保留分数和技能，限一次':'保留分数和技能，每局仅可续关一次'
+  }
+  function practice(){
+    s.runSkin=s.skin.slice()
+    s.round=opts.practice(s.layout.floor)
+    s.round.fx=fx
+    recording=null;s.runClip=null;s.practice=true;s.stack=[]
+    s.record=false;s.exited=false;s.unlocks=[];s.song=s.nextSong
+    openOffer()
+  }
+  function finishReward(r,result){
+    if(r!==s.round || !['request','demo'].includes(s.mode))return
+    if(result==='earned'&&r.revive()){
+      mode('revived')
+      s.rewardMessage=s.preview?'模拟完播 · 不产生广告收益':'续关成功 · 本局已使用一次'
+    }else{
+      openOffer()
+      s.rewardMessage=result==='cancelled'?'未完整观看，续关机会还在':'广告暂不可用，可免费再来一局'
+    }
+  }
+  function watch(){
+    const r=s.round
+    if(s.mode!=='offer'||!r.canRevive())return
+    if(s.preview){mode('demo');return}
+    mode('request');s.rewardMessage='可以随时返回或免费重玩'
+    const error=()=>finishReward(r,'unavailable')
+    try{opts.rewarded.show().then(result=>finishReward(r,result),error)}catch(_){error()}
+  }
+  function visitGift(){
+    const f=s.sidebar
+    if(f.active){back();return}
+    if(f.fromSidebar){
+      if(!f.claim()){s.sideError='未能保存，请重试';return}
+      s.player.skin[2]=5;s.skin=records.equip(s.player,true)
+      s.sideError='';save();return
+    }
+    if(s.preview){f.update({launch_from:'homepage',location:'sidebar_card'});return}
+    home()
+    f.go(()=>{if(s.mode==='home'){push('gift');s.sideError='跳转失败，请从首页侧边栏手动进入'}})
+  }
+  function stopExport(){
+    const v=s.video
+    if(v.task&&v.busy)v.task.cancel()
+    s.video={}
+  }
+  function closeReplay(){
+    stopExport();s.playback=null;s.running=false;audio.stop();cue()
+  }
+  function playTape(){
+    const p=s.playback
+    if(!p||s.video.busy)return
+    if(s.running){s.running=false;audio.pause();return}
+    if(p.done)p.reset()
+    audio.prepare(p.song);audio.energy(p.round.energy);audio.play(p.round.time);s.running=true
+  }
+  function openReplay(){
+    s.fromClip=s.mode
+    const c=s.mode==='end'?s.runClip:s.bestClip
+    s.playback=c?replay.player(c,{sound:name=>{if(s.running)audio.sfx(name)},buzz(){}}):null
+    s.video={};s.running=false
+    push('replay')
+    if(s.playback)playTape()
+  }
+  function renderVideo(){
+    if(!s.playback||s.video.busy||!opts.exporter)return
+    audio.pause();s.running=false
+    const v=s.video={busy:true,progress:0}
+    try{
+      s.playback.reset()
+      v.task=opts.exporter.record(s.playback.clip,t=>{
+        if(v!==s.video)return
+        v.progress=t
+        s.playback.seek(s.playback.clip.duration*t)
+      })
+      v.task.result.then(file=>{
+        if(s.video!==v)return
+        v.busy=false;v.file=file;v.share=opts.exporter.canShare(file)
+      }).catch(()=>{if(v===s.video){s.video={message:'未能生成，请保持页面在前台后重试'}}})
+    }catch(_){s.video={message:'当前浏览器无法录制，请用新版 Chrome 打开'}}
+  }
   function suspend(){
-    pointer=false
-    if(inRank())closeRank()
-    if(s.mode==='playing'){s.mode='paused';audio.pause()}
+    pointer=adTap=false;downAt=null
+    if(s.mode==='playing'){mode('paused');audio.pause()}
+    else if(s.mode==='replay'){
+      if(s.running)playTape()
+      if(s.video.busy){stopExport();s.video.message='切到后台已中止制作，请重新生成'}
+    }
   }
   function resume(){
-    if(s.mode==='paused'){s.mode='playing';audio.play(s.round.time)}
+    if(s.mode==='paused'||s.mode==='revived'){
+      mode('playing');audio.energy(s.round.energy);audio.play(s.round.time)
+    }
   }
-  function toggleMute(){ s.muted=!s.muted;audio.mute(s.muted);save() }
-  function goHome(){ audio.stop();cue();s.round=null;s.mode='home' }
+  function toggleMute(){s.muted=!s.muted;audio.mute(s.muted);save()}
+  function act(key,arg){
+    switch(key){
+      case 'home':home();break
+      case 'back':back();break
+      case 'gift':s.sideError='';push('gift');break
+      case 'mute':toggleMute();break
+      case 'practice':practice();break
+      case 'help':case 'daily':case 'players':push(key);break
+      case 'history':s.historyPage=0;push(key);break
+      case 'historyPage':s.historyPage+=arg;break
+      case 'ranks':s.category=arg||0;push('ranks');break
+      case 'rankTab':s.category=arg;break
+      case 'switch':
+        data.who=arg;who();home();save()
+        notify('当前玩家   P'+(data.who+1)+' '+records.names[data.who]);break
+      case 'theme':chapter(s.chapter+arg);break
+      case 'gallery':s.chapter=level(s.selected).chapter;push('gallery');break
+      case 'chapter':chapter(arg);break
+      case 'pick':
+        if(!records.available(s.player,arg))notify('先通过「'+level(arg-1).name+'」解锁')
+        else s.selected=arg
+        break
+      case 'rewards':push('rewards');break
+      case 'reward':
+        s.type=Math.floor(arg/10);s.item=arg%10;push('closet');break
+      case 'closet':s.item=s.skin[s.type];push('closet');break
+      case 'type':s.type=arg;s.item=s.skin[s.type];break
+      case 'item':s.item=arg;break
+      case 'equip':
+        if(records.unlocked(s.player,s.type,s.item,gold())){
+          s.player.skin[s.type]=s.item;s.skin=records.equip(s.player,gold());save()
+          notify('已换上「'+records.goods[s.type][s.item][0]+'」')
+        }
+        break
+      case 'unlock':if(s.type===3&&s.item>=3)push('daily');else start();break
+      case 'play':start();break
+      case 'startDaily':start(true);break
+      case 'resume':resume();break
+      case 'finish':conclude(true);break
+      case 'retry':start(!!s.round.daily,s.round.startLevel);break
+      case 'replay':openReplay();break
+      case 'toggleReplay':playTape();break
+      case 'export':renderVideo();break
+      case 'stopExport':stopExport();break
+      case 'download':
+        if(s.video.file){
+          opts.exporter.download(s.video.file)
+          s.video.message='已请求保存，请查看浏览器下载列表'
+        }
+        break
+      case 'share':{
+        const v=s.video
+        if(v.file&&v.share)opts.exporter.share(v.file).catch(e=>{
+          if(e.name!=='AbortError')v.message='无法调用分享，请保存视频后自行发布'
+        })
+        break
+      }
+    }
+  }
+  function hit(x,y){
+    return s.targets.find(a=>Math.abs(a.x-x)<=a.w/2&&Math.abs(a.y-y)<=a.h/2)
+  }
   function down(px,py){
     const x=(px-s.ox)/s.scale,y=(py-s.oy)/s.scale
-    const near=(a,b,w=48,h=48)=>Math.abs(a-x)<=w*.5 && Math.abs(b-y)<=h*.5
+    const near=(a,b,w=48,h=48)=>Math.abs(a-x)<=w*.5&&Math.abs(b-y)<=h*.5
     const rel=s.h/2
-    if(inRank()){
-      const f=s.friends
-      if(near(340,rel-(s.mode==='ranks'?259:189))){closeRank();return}
-      if(s.mode==='invite'){
-        if(near(200,rel+69,238,70))showRank()
-        else if(near(200,rel+137,230,48)){
-          if(s.startIntent)start()
-          else closeRank()
-        }else if(canLeave(f) && near(200,rel+185,170,42))s.mode='leave'
-      }else if(s.mode==='leave'){
-        if(near(200,rel+61,238,70)){
-          s.mode='ranks'
-          f.leave()
-        }else if(near(200,rel+151,200,60))closeRank()
-      }else if(near(200,rel+202,238,70))start()
-      else if(near(canLeave(f)?124:200,rel+262,150,46))closeRank()
-      else if(canLeave(f) && near(276,rel+262,148,46)){
-        f.close()
-        s.mode='leave'
-      }else if(f.page && near(200,rel+142,312,40) && Math.abs(x-200)>46)f.page(x>200?1:-1)
-    }else if(s.mode==='home'){
-      if(near(363,34))toggleMute()
-      else if(near(310,34))s.mode='help'
-      else if(near(219,34,126))selectRank()
-      else if(near(200,s.layout.btnY,264,75))chooseGame()
-    } else if(s.mode==='help'){
-      if(near(200,s.h/2+142,252,84) || Math.abs(y-s.h/2)>220) goHome()
-    } else if(s.mode==='playing'){
+    adTap=false;downAt=null
+    if(s.mode==='gift'){
+      if(near(200,rel+106,288,60))visitGift()
+      else if(near(200,rel+169,222,46)||Math.abs(y-rel)>220)back()
+    }else if(s.mode==='demo'){
+      if(near(200,rel-15,288,60))finishReward(s.round,'earned')
+      else if(near(200,rel+59,288,60))finishReward(s.round,'cancelled')
+      else if(near(200,rel+133,288,60))finishReward(s.round,'unavailable')
+      else if(Math.abs(y-rel)>220)openOffer()
+    }else if(s.mode==='revived'){
+      if(near(200,rel+107,254,70))resume()
+      else if(near(200,rel+171,170,50))home()
+    }else if(s.mode==='offer'||s.mode==='request'){
+      if(near(200,rel+90,288,60))start(false,s.round.startLevel)
+      else if(near(200,rel+163,218,50))settle()
+      else if(s.mode==='offer'&&near(200,rel+16,288,60))adTap=true
+    }else if(s.mode==='playing'){
       if(near(363,35))suspend()
       else if(near(310,35))toggleMute()
       else if(y>68){pointer=true;s.round.steer(x)}
-    } else {
-      if(near(200,s.h/2+76,254,74)){
-        if(s.mode==='end')start()
-        else resume()
-      }else if(s.mode==='end' && s.friends && near(273,rel+160,130,55))selectRank()
-      else if(near(s.mode==='end'?131:200,rel+160,170,55))goHome()
+    }else{
+      const t=hit(x,y)
+      if(t)downAt={key:t.key,arg:t.arg,x,y}
     }
   }
-  function move(px){
-    if(pointer && s.mode==='playing') s.round.steer((px-s.ox)/s.scale)
+  function insideAd(px,py){
+    return Math.abs((px-s.ox)/s.scale-200)<=144&&Math.abs((py-s.oy)/s.scale-s.h/2-16)<=30
   }
-  function up(){pointer=false}
+  function move(px,py){
+    if(adTap&&!insideAd(px,py))adTap=false
+    if(pointer&&s.mode==='playing')s.round.steer((px-s.ox)/s.scale)
+  }
+  function up(px,py){
+    pointer=false
+    const requested=adTap&&insideAd(px,py)
+    adTap=false
+    if(requested)watch()
+    if(downAt){
+      const d=downAt;downAt=null
+      const x=(px-s.ox)/s.scale,y=(py-s.oy)/s.scale,el=hit(x,y)
+      if(s.mode==='home'&&d.key==='gallery'&&Math.abs(x-d.x)>52&&Math.abs(y-d.y)<60)
+        chapter(s.chapter+(x<d.x?1:-1))
+      else if(el&&el.key===d.key&&el.arg===d.arg)act(el.key,el.arg)
+    }
+  }
   function key(k){
     if(k==='m'||k==='M'){toggleMute();return}
-    if(inRank()){
-      if(k==='Escape'||k==='r'||k==='R')closeRank()
-      else if((k===' '||k==='Enter') && s.mode==='ranks')start()
+    if(k==='Escape'){if(s.mode==='playing')suspend();else if(s.mode!=='home')back();return}
+    if(k==='r'||k==='R'){
+      if(s.mode==='ranks')back()
+      else if(s.mode==='home'||s.mode==='end')act('ranks',s.round&&s.round.daily?4:0)
       return
     }
-    if((k==='r'||k==='R') && (s.mode==='home'||s.mode==='end'))selectRank()
-    if(k==='Escape'){
-      if(s.mode==='playing')suspend()
-      else if(s.mode==='help')goHome()
-      else if(s.mode==='paused')resume()
-    }
     if(k===' '||k==='Enter'){
-      if(s.mode==='home'||s.mode==='end')chooseGame()
-      else if(s.mode==='playing')suspend()
-      else if(s.mode==='paused')resume()
-      else goHome()
+      if(s.mode==='playing')suspend()
+      else if(s.mode==='paused'||s.mode==='revived')resume()
+      else if(s.mode==='home'||s.mode==='gallery')start()
+      else if(s.mode==='daily')start(true)
+      else if(s.mode==='end'||s.mode==='offer'||s.mode==='request')act('retry')
+      else if(s.mode==='replay')playTape()
+      else if(s.mode==='gift')visitGift()
+      else if(s.mode==='help')back()
+    }else if(k==='ArrowLeft'||k==='ArrowRight'){
+      const d=k==='ArrowLeft'?-1:1
+      if(s.mode==='playing')s.round.steer(s.round.target+d*34)
+      else if(s.mode==='home'||s.mode==='gallery')chapter(s.chapter+d)
     }
-    if(s.mode==='playing' && (k==='ArrowLeft' || k==='ArrowRight')) {
-      s.round.steer(s.round.target+(k==='ArrowLeft'?-34:34))
+  }
+  function advance(dt){
+    const r=s.round
+    if(s.mode==='playing'&&dt>0){
+      const cleared=r.wavesCleared,locked=recording&&recording.ready
+      if(recording)recording.before(dt)
+      r.advance(dt)
+      if(recording)recording.after()
+      audio.energy(r.energy)
+      if(!r.balls.length||r.finished)conclude()
+      else if(cleared!==r.wavesCleared)checkpoint()
+      else if(!locked&&recording&&recording.ready)storeClip()
+    }else if(s.mode==='replay'&&s.running){
+      const p=s.playback
+      p.seek(p.elapsed+dt);audio.energy(p.round.energy)
+      if(p.done){s.running=false;audio.stop()}
     }
   }
   function frame(ctx,dt){
     dt=Math.min(.1,Math.max(dt||0,0))
     s.clock+=dt
-    if(s.mode==='playing'){
-      const r=s.round
-      r.advance(dt)
-      audio.energy(r.energy)
-      if(!r.balls.length){
-        s.mode='end'
-        s.record=r.score>s.best
-        s.best=Math.max(s.best,r.score)
-        save();audio.stop();pointer=false;cue()
-      }
+    if(s.clock-pageClock>1){
+      pageClock=s.clock;s.day=dayKey(now())
+      if(s.mode==='home'||s.mode==='closet')s.skin=records.equip(s.player,gold())
     }
-    rect(ctx,0,0,s.w,s.height,'#121033')
+    advance(dt)
+    s.targets=[]
+    art.rect(ctx,0,0,s.w,s.height,'#121033')
     ctx.save()
     ctx.translate(s.ox,s.oy);ctx.scale(s.scale,s.scale)
-    if(s.mode==='home'||s.mode==='help'||inRank())art.home(ctx,s)
-    else art.play(ctx,s)
-    if(inRank())rankPanel(ctx,s)
-    else if(s.mode!=='home' && s.mode!=='playing')overlay(ctx,s)
+    if(menu.screens[s.mode])menu.screens[s.mode](ctx,s)
+    else if(s.mode==='gift'){menu.screens.home(ctx,s);s.targets=[];panels.gift(ctx,s)}
+    else{
+      art.play(ctx,s.mode==='end'&&s.runSkin?{...s,skin:s.runSkin}:s)
+      if(offerOpen())panels.offer(ctx,s)
+      else if(s.mode!=='playing')menu.overlay(ctx,s)
+    }
+    if(s.toast&&s.clock<s.until){
+      const y=s.mode==='closet'?s.h-115:s.mode==='gallery'?s.h-109:s.h*.5,w=Math.min(362,Math.max(208,s.toast.length*16+38))
+      art.box(ctx,200-w/2,y-24,w,48,7,'#07071ef7')
+      art.label(ctx,s.toast,200,y,15,art.gold)
+    }
     ctx.restore()
   }
   return {resize,frame,pointerDown:down,pointerMove:move,pointerUp:up,suspend,key,state:s}
@@ -1756,9 +3075,299 @@ function landscape() {
   }
 }
 
+// Local demonstration only. Never imported by the Douyin minigame.
+function previewOptions(){
+  const sidebar=modules['./sidebar.js']({
+    getStorageSync:key=>localStorage.getItem('beatburst.theme.'+key),
+    setStorageSync:(key,v)=>localStorage.setItem('beatburst.theme.'+key,v),
+    checkScene:({success})=>success({isExist:true})
+  })
+  function practice(floor){
+    // Re-run a deterministic lost game. No player record is written.
+    const {Round}=modules['./round.js']
+    let seed=45,last=200
+    const r=new Round(610,{sound(){},buzz(){}},()=>((seed=seed*48271%2147483647)/2147483647))
+    for(let i=0;i<2400 && r.balls.length;i++){
+      if(i%6===0 && r.time<11.1){
+        const x=r.balls.length===1 && r.landing(r.balls[0]) || (r.drop && r.drop.x)
+        if(x && Math.abs(x-last)>3){last=Math.round(x);r.steer(last)}
+      }
+      r.advance(1/60)
+    }
+    r.setFloor(floor)
+    r.random=Math.random
+    return r
+  }
+  return {practice,sidebar}
+}
+
+// Minimal non-fragmented ISO BMFF writer for baseline AVC + AAC-LC.
+// The sample data is produced locally by WebCodecs. No assets leave this page.
+function mp4Video(video,audio,frameCount,rate,width,height){
+  const b=(...v)=>new Uint8Array(v)
+  const str=s=>b(...Array.from(s,c=>c.charCodeAt(0)))
+  const u16=n=>b(n>>>8,n)
+  const u32=n=>b(n>>>24,n>>>16,n>>>8,n)
+  const zero=n=>new Uint8Array(n)
+  const join=(...arrays)=>{
+    const buf=zero(arrays.reduce((s,v)=>s+v.byteLength,0))
+    let index=0
+    for(const arr of arrays){buf.set(arr,index);index+=arr.byteLength}
+    return buf
+  }
+  function box(id,...content){
+    const size=content.reduce((a,b)=>a+b.byteLength,8)
+    return join(u32(size),str(id),...content)
+  }
+  const full=(id,flags,...payload)=>box(id,u32(flags),...payload)
+  const ftyp=box('ftyp',str('isom'),u32(512),str('isomiso2avc1mp41'))
+  const timescale=90000, duration=frameCount*3000
+  const matrix=join(...[65536,0,0,0,65536,0,0,0,1073741824].map(u32))
+  const header=full('mvhd',0,zero(8),u32(timescale),u32(duration),u32(65536),u16(256),zero(10),matrix,zero(24),u32(3))
+  const descriptor=(type,...content)=>{
+    const data=join(...content)
+    if(data.byteLength>127)throw Error('AAC configuration too large')
+    return join(b(type,data.length),data)
+  }
+  // Apple may return a full ES descriptor here, while Chrome returns an
+  // AudioSpecificConfig. This track always uses AAC-LC, 48 kHz, two channels.
+  if(rate!==48000)throw Error('Unexpected audio sample rate')
+  const config=descriptor(5,b(0x11,0x90))
+  const esds=full('esds',0,descriptor(3,u16(2),b(0),
+    descriptor(4,b(0x40,0x15),zero(3),u32(160000),u32(160000),config),descriptor(6,b(2))))
+  const aac=box('mp4a',zero(6),u16(1),zero(8),u16(2),u16(16),zero(4),u32(rate*65536),esds)
+  const avc=box('avc1',zero(6),u16(1),zero(16),u16(width),u16(height),u32(72*65536),u32(72*65536),
+    zero(4),u16(1),zero(32),u16(24),u16(65535),box('avcC',video.config))
+  const dataInfo=box('dinf',full('dref',0,u32(1),full('url ',1)))
+  function track(isVideo,offset){
+    const src=isVideo?video:audio,samples=src.chunks,n=samples.length
+    const scale=isVideo?timescale:rate,delta=isVideo?3000:1024
+    const tkhd=full('tkhd',7,zero(8),u32(isVideo?1:2),zero(4),u32(duration),zero(8),zero(4),
+      u16(isVideo?0:256),zero(2),matrix,u32(isVideo?width*65536:0),u32(isVideo?height*65536:0))
+    const skip=isVideo?0:Math.max(0,Math.round(-src.start*rate/1e6))
+    const edit=box('edts',full('elst',0,u32(1),u32(duration),u32(skip),u32(65536)))
+    const mdhd=full('mdhd',0,zero(8),u32(scale),u32(n*delta),u16(0x55c4),zero(2))
+    const handler=full('hdlr',0,zero(4),str(isVideo?'vide':'soun'),zero(12),str(isVideo?'BeatBurst Video':'BeatBurst Audio'),zero(1))
+    const info=isVideo?full('vmhd',1,zero(8)):full('smhd',0,zero(4))
+    const stbl=box('stbl',full('stsd',0,u32(1),isVideo?avc:aac),
+      full('stts',0,u32(1),u32(n),u32(delta)),
+      full('stsc',0,u32(1),u32(1),u32(n),u32(1)),
+      full('stsz',0,zero(4),u32(n),...samples.map(s=>u32(s.length))),
+      full('stco',0,u32(1),u32(offset)),
+      isVideo?full('stss',0,u32(src.keys.length),...src.keys.map(u32)):zero(0))
+    return box('trak',tkhd,edit,box('mdia',mdhd,handler,box('minf',info,dataInfo,stbl)))
+  }
+  const control=offset=>box('moov',header,track(true,offset),track(false,offset+video.size))
+  const moov=control(ftyp.length+control(0).length+8)
+  return new Blob([ftyp,moov,u32(video.size+audio.size+8),str('mdat'),...video.chunks,...audio.chunks],{type:'video/mp4'})
+}
+
+// Offline replay renderer. Only the game soundtrack and game canvas are inputs.
+function exportOptions(){
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext
+  const AC=window.AudioContext||window.webkitAudioContext
+  const codecs=!!(window.VideoEncoder&&window.AudioEncoder&&window.AudioData&&window.VideoFrame)
+  const recorder=window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream
+  if(!Offline||(!codecs&&!(AC&&recorder)))return null
+  const rate=48000,width=720,height=1280,fps=30
+  const videoConfig={codec:'avc1.42001f',width,height,framerate:fps,bitrate:5300000,
+    latencyMode:'realtime',avc:{format:'avc'}}
+  const audioConfig={codec:'mp4a.40.2',sampleRate:rate,numberOfChannels:2,bitrate:160000}
+  const tape=modules['./replay.js'],menus=modules['./menus.js']
+  const handoff=()=>new Promise(resolve=>setTimeout(resolve,0))
+  function canvasFor(player){
+    const can=document.createElement('canvas')
+    can.width=width;can.height=height
+    const c=can.getContext('2d',{alpha:false})
+    return {can,draw(t){player.seek(t);menus.film(c,player,width,height)}}
+  }
+  async function soundtrack(clip,duration,job){
+    const context=new Offline(2,Math.ceil(duration*rate),rate)
+    const master=context.createGain()
+    master.connect(context.destination);master.gain.value=.92
+    master.gain.setValueAtTime(.92,duration-.14)
+    master.gain.linearRampToValueAtTime(0,duration)
+    const buffers={}
+    const pair=[clip.song,clip.song+'_low']
+    await Promise.all([...pair,'power','hit0','hit1','hit2','hit3'].map(async name=>{
+      const buf=Uint8Array.from(atob(files[name]),str=>str.charCodeAt(0))
+      buffers[name]=await context.decodeAudioData(buf.buffer)
+    }))
+    job.check()
+    function source(name){
+      const node=context.createBufferSource(),gain=context.createGain()
+      node.buffer=buffers[name];node.connect(gain);gain.connect(master)
+      return [node,gain.gain]
+    }
+    let t=0
+    const p=tape.player(clip,{buzz(){},sound(name){
+      const [node,gain]=source(name)
+      gain.value=name==='power'?.72:.48
+      node.start(t)
+    }})
+    const gains=pair.map(name=>{
+      const [node,gain]=source(name)
+      node.loop=true;node.loopEnd=40;node.start(0,p.round.time%40)
+      return gain
+    })
+    // Smooth the same complementary mix as the live game on a 60 Hz clock.
+    const steps=Math.ceil(60*duration)
+    for(let i=0;i<=steps;i++){
+      t=Math.min(i/60,duration)
+      const e=p.seek(t).energy,vol=.37+.49*e,clean=vol*e*e*(3-2*e)
+      gains[0].linearRampToValueAtTime(clean,t)
+      gains[1].linearRampToValueAtTime(vol-clean,t)
+      if(i%120===119){await handoff();job.check()}
+    }
+    return context.startRendering()
+  }
+  function collect(){
+    const data={chunks:[],keys:[],size:0,last:-Infinity}
+    data.write=(chunk,info)=>{
+      if(!data.chunks.length)data.start=chunk.timestamp
+      if(chunk.timestamp<data.last)data.outOfOrder=true
+      data.last=chunk.timestamp
+      const bytes=new Uint8Array(chunk.byteLength)
+      chunk.copyTo(bytes);data.size+=bytes.length
+      data.chunks.push(bytes)
+      if(chunk.type==='key')data.keys.push(data.chunks.length)
+      if(info&&info.decoderConfig&&info.decoderConfig.description)
+        data.config=new Uint8Array(info.decoderConfig.description)
+    }
+    return data
+  }
+  async function encode(clip,frames,sound,job){
+    const a=collect(),v=collect(),p=tape.player(clip),out=canvasFor(p)
+    let err
+    const error=e=>{err=e}
+    const video=new VideoEncoder({output:v.write,error}),audio=new AudioEncoder({output:a.write,error})
+    const check=()=>{job.check();if(err)throw err}
+    try{
+      video.configure(videoConfig);audio.configure(audioConfig)
+      for(let i=0;i<sound.length;i+=1024){
+        const size=Math.min(1024,sound.length-i),data=new Float32Array(2048)
+        for(let j=0;j<2;j++)data.set(sound.getChannelData(j).subarray(i,i+size),j*1024)
+        const chunk=new AudioData({format:'f32-planar',sampleRate:rate,numberOfFrames:1024,
+          numberOfChannels:2,timestamp:Math.round(i*1e6/rate),data})
+        try{audio.encode(chunk)}finally{chunk.close()}
+        if(audio.encodeQueueSize>70){await handoff();check()}
+      }
+      await audio.flush()
+      check()
+      for(let i=0;i<frames;i++){
+        check()
+        out.draw(i===frames-1?clip.duration:i/fps)
+        const frame=new VideoFrame(out.can,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)})
+        try{video.encode(frame,{keyFrame:i%60===0})}finally{frame.close()}
+        if(i%4===3||video.encodeQueueSize>6){
+          job.report(i/frames)
+          do{await handoff();check()}while(video.encodeQueueSize>6)
+        }
+      }
+      await video.flush()
+      check()
+      if(!v.config||!v.keys.length||v.outOfOrder||!a.size||v.chunks.length!==frames)throw Error('Incomplete clip')
+      return mp4Video(v,a,frames,rate,width,height)
+    }finally{
+      if(video.state!=='closed')video.close()
+      if(audio.state!=='closed')audio.close()
+    }
+  }
+  // Fallback on browsers with no AAC encoder. Audio goes only to this stream.
+  async function streamEncode(clip,sound,job){
+    const p=tape.player(clip),out=canvasFor(p)
+    const ac=job.context||new AC({sampleRate:rate})
+    job.context=ac
+    await ac.resume()
+    job.check()
+    const dest=ac.createMediaStreamDestination(),media=out.can.captureStream(30)
+    for(const track of dest.stream.getAudioTracks())media.addTrack(track)
+    const node=ac.createBufferSource()
+    node.buffer=sound;node.connect(dest)
+    const pieces=[]
+    let rec,frame,stopTimer,ended=false
+    try{
+      for(const type of ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm']){
+        try{
+          if(MediaRecorder.isTypeSupported(type)){
+            rec=new MediaRecorder(media,{mimeType:type,videoBitsPerSecond:5200000,audioBitsPerSecond:160000})
+            break
+          }
+        }catch(_){}
+      }
+      if(!rec)throw Error('No recorder')
+      const blob=await new Promise((resolve,reject)=>{
+        job.halt=()=>{ended=true;reject(Error('Cancelled'))}
+        rec.ondataavailable=e=>{if(e.data.size)pieces.push(e.data)}
+        rec.onstop=()=>resolve(new Blob(pieces,{type:rec.mimeType.split(';')[0]}))
+        rec.onerror=()=>reject(Error('Encoder failed'))
+        out.draw(0);rec.start()
+        const start=ac.currentTime
+        node.start()
+        function draw(){
+          if(ended)return
+          const t=Math.max(0,ac.currentTime-start)
+          out.draw(t)
+          job.report(Math.min(1,t/clip.duration))
+          if(t>=clip.duration){
+            ended=true
+            stopTimer=setTimeout(()=>{if(rec.state!=='inactive')rec.stop()},60)
+          }else frame=requestAnimationFrame(draw)
+        }
+        draw()
+      })
+      if(!blob.size)throw Error('Empty recording')
+      return blob
+    }finally{
+      clearTimeout(stopTimer);cancelAnimationFrame(frame)
+      if(rec&&rec.state!=='inactive')rec.stop()
+      media.getTracks().forEach(track=>track.stop())
+      job.halt=null
+    }
+  }
+  function record(clip,report){
+    let cancelled=false
+    const job={report,check(){if(cancelled)throw Error('Cancelled')}}
+    // A live context must be created from the user's tap on some phones.
+    if(AC&&recorder){job.context=new AC({sampleRate:rate});job.context.resume().catch(()=>{})}
+    async function make(){
+      const frames=Math.ceil(clip.duration*fps)
+      const sound=await soundtrack(clip,frames/fps,job)
+      job.check()
+      let blob
+      if(codecs){
+        try{
+          const [v,a]=await Promise.all([VideoEncoder.isConfigSupported(videoConfig),AudioEncoder.isConfigSupported(audioConfig)])
+          if(v.supported&&a.supported)blob=await encode(clip,frames,sound,job)
+        }catch(_){job.check()}
+      }
+      if(!blob&&recorder)blob=await streamEncode(clip,sound,job)
+      job.check()
+      if(!blob||blob.size<2048)throw Error('Incomplete recording')
+      report(1)
+      const ext=blob.type==='video/mp4'?'mp4':'webm'
+      return new File([blob],'碎拍弹球-'+clip.peak+'球高光.'+ext,{type:blob.type})
+    }
+    const result=make().finally(()=>{if(job.context)job.context.close().catch(()=>{})})
+    return {result,cancel(){cancelled=true;if(job.halt)job.halt()}}
+  }
+  return {
+    record,
+    canShare(file){try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}catch(_){return false}},
+    share(file){return navigator.share({title:'碎拍弹球',files:[file]})},
+    download(file){
+      const link=document.createElement('a')
+      const url=URL.createObjectURL(file)
+      link.href=url;link.download=file.name
+      document.body.appendChild(link);link.click();link.remove()
+      setTimeout(()=>URL.revokeObjectURL(url),60000)
+    }
+  }
+}
+
 const canvas=document.getElementById('game')
 const ctx=canvas.getContext('2d',{alpha:false})
-const keyName='beatburst.v1'
+const keyName='beatburst.theme.v1'
 let prefs={}
 try{prefs=JSON.parse(localStorage.getItem(keyName))||{}}catch(_){}
 function webMixer(){
@@ -1853,21 +3462,12 @@ function webMixer(){
   }
 }
 const audio=webMixer()
-// The standalone game has no Douyin login or social API.
-const practice=modules['./openData/board.js']
-let ranking=null
 const app=modules['./core.js']({
-  friends:{
-    open(best){ranking=practice.make(best)},
-    close(){ranking=null},
-    draw(ctx,x,y){
-      ctx.save();ctx.translate(x,y)
-      practice.render(ctx,ranking)
-      ctx.restore()
-    }
-  },
-  best:Number(prefs.best)||0,muted:!!prefs.muted,audio,
-  save:data=>{try{localStorage.setItem(keyName,JSON.stringify(data))}catch(_){}},
+  ...previewOptions(),
+  audio, data:prefs,exporter:exportOptions(),
+  save:data=>localStorage.setItem(keyName,JSON.stringify(data)),
+  saveClip:(id,c)=>localStorage.setItem(keyName+'.clip.'+id,JSON.stringify(c)),
+  loadClip:id=>JSON.parse(localStorage.getItem(keyName+'.clip.'+id)),
   vibrate:()=>{if(navigator.vibrate)navigator.vibrate(18)}
 })
 function size(){
@@ -1890,11 +3490,11 @@ function onPointer(e){
     if(pointerId!==null)return
     pointerId=e.pointerId
     canvas.setPointerCapture(e.pointerId)
-    audio.init()
+    if(e.pointerType!=='touch')audio.init()
     app.pointerDown(x,y)
   } else if(e.pointerId===pointerId) {
     if(e.type==='pointermove')app.pointerMove(x,y)
-    else {pointerId=null;app.pointerUp(x,y)}
+    else {pointerId=null;if(e.type==='pointerup'){audio.init();app.pointerUp(x,y)}else app.pointerUp()}
   } else if(e.type==='pointermove'&&e.pointerType==='mouse'&&pointerId===null&&y>65&&app.state.mode==='playing'){
     app.state.round.steer((x-app.state.ox)/app.state.scale)
   }
@@ -1915,6 +3515,7 @@ function loop(now){
   last=now
   app.frame(ctx,dt)
   if(app.state.mode==='playing')audio.sync(app.state.round.time)
+  if(app.state.mode==='replay'&&app.state.running)audio.sync(app.state.playback.round.time)
   requestAnimationFrame(loop)
 }
 size()
