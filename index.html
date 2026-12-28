@@ -6,6 +6,7 @@
 <title>碎拍弹球 · 主题闯关版</title>
 <meta name="description" content="左右滑动接球，击碎同色方块。接住金色技能让球分裂，保住最后一颗球，一直闯关！">
 <meta name="theme-color" content="#121033">
+<meta name="referrer" content="no-referrer">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0c0a25;touch-action:none}
@@ -14,6 +15,36 @@ body{display:grid;place-items:center;user-select:none;-webkit-user-select:none;-
 #case{position:relative;width:min(47.2vh,490px);height:min(94vh,976px);background:#121033;box-shadow:0 0 0 2px #61519f,0 0 0 6px #241d4a,0 0 0 8px #100c26,0 28px 80px #07051db3,0 0 85px #5c38af44;border-radius:24px;overflow:hidden}
 #game{display:block;width:100%;height:100%;outline:none;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
 #insets{position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#bb-dialog{--mint:#67f4de;--soft:#c3baf3;--gold:#ffde86;--pink:#ff92b4;position:fixed;inset:0;width:min(362px,calc(100vw - 28px));max-height:calc(100% - 54px);max-height:calc(100dvh - 54px);overflow-y:auto;padding:23px 21px 18px;border:2px solid #8d79d4;background:linear-gradient(#28204e,#181434);color:#fff;border-radius:14px;box-shadow:0 0 0 4px #120d30,0 7px 0 4px #07051c;font:600 15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;touch-action:pan-y}
+#bb-dialog::backdrop{background:#06051ac9}
+#bb-dialog [hidden]{display:none!important}
+#bb-dialog *{touch-action:manipulation}
+#bb-dialog h2,#bb-dialog p{margin:0}
+#bb-dialog h2{font-size:25px;font-weight:850;line-height:1.4;margin:8px 0}
+#bb-tag{color:var(--gold);font-variant-numeric:tabular-nums;letter-spacing:1.3px;font-size:13px}
+#bb-tag:before{content:"";display:inline-block;width:9px;height:9px;margin:0 10px 1px 2px;transform:rotate(45deg);background:var(--gold);box-shadow:3px -3px #b8745e}
+#bb-intro{color:var(--soft);white-space:pre-line}
+#bb-dialog label{display:block;margin:15px 0 0;color:var(--mint)}
+#bb-dialog input[type=text],#bb-dialog textarea{margin-top:7px;width:100%;border:2px solid #635496;border-radius:8px;background:#100e2b;color:white;font:600 17px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:10px 12px;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;resize:none;touch-action:auto}
+#bb-dialog textarea{font-size:16px;font-weight:500;word-break:break-all;display:block}
+#bb-dialog input:focus,#bb-dialog textarea:focus{outline:2px solid var(--mint);outline-offset:1px}
+#bb-dialog #bb-prior{display:flex;align-items:center;gap:10px;background:#342959;border:1px solid #584780;border-radius:8px;color:white;padding:9px 11px}
+#bb-animals{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:13px 0 0}
+#bb-animals button{padding:2px;box-shadow:none;min-height:36px;margin:0;background:#1c173c;border-color:#53477d;border-radius:6px}
+#bb-animals button[aria-pressed=true]{border-color:var(--mint);background:#153949;box-shadow:0 2px #288794}
+#bb-animals canvas{display:block;max-width:100%;width:38px;margin:auto;image-rendering:pixelated}
+#bb-old{height:21px;width:21px;flex:none;margin:0;accent-color:var(--mint)}
+#bb-priorScore{display:block;color:var(--gold);font-size:13px;line-height:1.4}
+#bb-dialog #bb-consent{font-size:13px;color:var(--soft);margin:13px 0 1px;line-height:1.55}
+#bb-dialog #bb-message{color:var(--gold);margin-top:13px;font-size:14px;text-align:center}
+#bb-dialog button{display:block;font:inherit;font-weight:700;width:100%;min-height:44px;margin-top:11px;background:#312657;color:var(--mint);border:2px solid #67549d;border-radius:9px;padding:8px 10px;cursor:pointer;box-shadow:0 3px #0d0927}
+#bb-dialog #bb-main{background:var(--mint);color:#0e2340;border-color:#acffeb;box-shadow:0 4px #21948c;margin-top:18px;font-size:17px}
+#bb-dialog #bb-main.danger{background:var(--pink);border-color:#ffd7e3;box-shadow:0 4px #b54c78}
+#bb-dialog #bb-cancel{background:transparent;border:0;box-shadow:none;color:var(--soft);margin:8px 0 -6px;font-weight:600}
+#bb-dialog #bb-leave{color:var(--pink)}
+#bb-dialog button:disabled{opacity:.5}
+#bb-dialog button:active{transform:translateY(2px)}
+@media(max-height:665px){#bb-dialog{padding:16px 17px 12px;max-height:calc(100dvh - 22px)}#bb-dialog h2{font-size:21px;margin:5px 0}#bb-dialog label{margin:9px 0 0}}
 @media(max-aspect-ratio: 2/3),(max-width:550px) and (orientation:portrait){
  #case{width:100vw;height:100%;border-radius:0;box-shadow:none}
  #sky{display:none}
@@ -22,8 +53,28 @@ body{display:grid;place-items:center;user-select:none;-webkit-user-select:none;-
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
-<main id="case"><canvas id="game" tabindex="0" aria-label="碎拍弹球。按空格开始或暂停，左右箭头移动挡板，接住掉落的金色技能。按 M 静音，按 R 查看本机排行榜，按 Esc 返回。"></canvas></main>
+<main id="case"><canvas id="game" tabindex="0" aria-label="碎拍弹球。按空格开始或暂停，左右箭头移动挡板，接住掉落的金色技能。按 S 设置声音，用 1、2、3 切换音乐、撞砖和技能音效。按 M 静音，按 R 查看排行榜，按 Esc 返回。"></canvas></main>
 <div id="insets"></div>
+<dialog id="bb-dialog" aria-labelledby="bb-title" aria-describedby="bb-intro">
+  <div id="bb-tag"></div>
+  <h2 id="bb-title"></h2>
+  <p id="bb-intro"></p>
+  <label id="bb-nickname">榜上昵称
+    <input id="bb-name" type="text" maxlength="8" placeholder="1 至 8 个字" autocomplete="off" autocapitalize="off" spellcheck="false">
+  </label>
+  <div id="bb-animals" role="group" aria-label="榜上头像"></div>
+  <label id="bb-prior"><input id="bb-old" type="checkbox"><span>同时带上本机的最好成绩<span id="bb-priorScore"></span></span></label>
+  <p id="bb-consent">加入后自动同步游戏昵称、头像和个人最佳，使用随机编号区分玩家。持邀请链接的人可加入查看。可在榜单设置中退出。</p>
+  <label id="bb-link">邀请链接<textarea id="bb-url" readonly rows="3" spellcheck="false"></textarea></label>
+  <label id="bb-pastefield">朋友发来的链接<textarea id="bb-paste" rows="3" maxlength="500" placeholder="长按粘贴邀请链接" spellcheck="false"></textarea></label>
+  <p id="bb-message" role="status" aria-live="polite"></p>
+  <button id="bb-main" type="button"></button>
+  <button id="bb-later" type="button" hidden>先玩，稍后自动加入</button>
+  <button id="bb-share" type="button">系统分享</button>
+  <button id="bb-reconcile" type="button">补上本机最好成绩</button>
+  <button id="bb-leave" type="button">退出好友榜</button>
+  <button id="bb-cancel" type="button" autofocus>取消</button>
+</dialog>
 <script>
 'use strict'
 ;(()=>{
@@ -1651,7 +1702,7 @@ function play(ctx,s){
   digits(ctx,stage,161,46,Math.min(3.25,58/(6*stage.length-1)),gold,'center')
   label(ctx,'剩余方块',239,19,13,lavender)
   digits(ctx,r.left,239,46,2.92,mint,'center')
-  smallButton(ctx,s.muted?'quiet':'speaker',310,35)
+  smallButton(ctx,s.silent?'quiet':'speaker',310,35)
   smallButton(ctx,'pause',363,35)
   const y=s.layout.boardY-10
   label(ctx,(r.daily?'挑战 '+(r.wave+1)+'/3':lv.theme.short+' '+String(lv.number).padStart(2,'0'))+'  ·  '+lv.name,15,y-16,14,lv.theme.tint,'left')
@@ -1677,7 +1728,7 @@ function play(ctx,s){
   for(let i=0;i<23;i++){
     if(meter && i>=3 && i<20)continue
     const height=4+(8+r.energy*9+onBeat*6)*Math.abs(Math.sin(i*1.22+t*9))
-    rect(ctx,140+i*5.4,by-height/2,3.5,height,s.muted||i>=lit?'#4c477d':i<11?mint:i<18?gold:'#fb72a2')
+    rect(ctx,140+i*5.4,by-height/2,3.5,height,!s.sound.music||i>=lit?'#4c477d':i<11?mint:i<18?gold:'#fb72a2')
   }
   if(r.pendingWave)label(ctx,'通关 +1500',381,by+1,16,gold,'right')
   else if(r.awaitingReturn)label(ctx,'最后一接',381,by+1,16,gold,'right')
@@ -1714,24 +1765,34 @@ const songs=[
   {id:'turk',title:'土耳其进行曲',bpm:144},
   {id:'king',title:'在山魔王的宫殿里',bpm:132}
 ]
+function selection(ids){
+  const all=songs.map(s=>s.id)
+  const selected=Array.isArray(ids)?all.filter(id=>ids.includes(id)):[]
+  return selected.length?selected:all
+}
 function shuffle(random=Math.random){
-  let bag=[],last=null
-  return function next(){
-    if(!bag.length)bag=songs.slice()
-    // Never repeat across a shuffle boundary. Each block of three plays
-    // every track, even in a session of very short rounds.
-    const available=bag.filter(song=>song!==last)
+  let bag=[],last=null,previous=''
+  return function next(enabled,played){
+    const ids=selection(enabled),key=ids.join(',')
+    if(key!==previous){
+      bag=[];previous=key
+      if(played)last=played
+    }
+    if(!bag.length)bag=songs.filter(song=>ids.includes(song.id))
+    // Avoid consecutive repeats across bags when another song is enabled.
+    const available=bag.length>1?bag.filter(song=>song!==last):bag
     last=available[Math.floor(random()*available.length)]
     bag.splice(bag.indexOf(last),1)
     return last
   }
 }
-module.exports={songs,shuffle}
+module.exports={songs,shuffle,selection}
 
 })
 define('./records.js',(module,require)=>{
 'use strict'
 const {level,dayKey}=require('./levels.js')
+const {selection}=require('./playlist.js')
 const names=['小猫','柴犬','白兔','熊猫','狐狸','小鸡']
 const pages=['闯关','连击','击碎','得分','每日']
 const keys=['clears','combo','broken','score','daily']
@@ -1764,8 +1825,10 @@ function readPlayer(source){
 }
 function read(data={}){
   data=data||{}
+  const sound={music:true,hit:true,power:true}
+  for(const k of Object.keys(sound))sound[k]=data.sound?.[k]!==false
   return {who:valid(data.who)&&data.who<names.length?data.who:0,serial:valid(data.serial)?data.serial:0,
-    muted:!!data.muted,profiles:names.map((_,i)=>readPlayer(data.profiles&&data.profiles[i]))}
+    muted:!!data.muted,sound,tracks:selection(data.tracks),profiles:names.map((_,i)=>readPlayer(data.profiles&&data.profiles[i]))}
 }
 function available(p,id){
   return id%10===0||p.done.includes(id)||p.done.includes(id-1)
@@ -1958,9 +2021,12 @@ const {dark,white,mint,lavender,gold,rect,box,icon,button,label,digits,smallButt
 const {pattern,themes,level,challenge,HEIGHT}=require('./levels.js')
 const {picture}=require('./gallery.js')
 const R=require('./records.js')
+const {songs}=require('./playlist.js')
 const pink='#ff86b4',purple='#ba9bff',blue='#8fcaff',ink='#131031',dim='#8278b8'
 const pad=n=>String(n).padStart(2,'0')
 const glyph={
+  brick:['WWWWW.WWWWW','W...W.W...W','WWWWW.WWWWW','...........','.WW.W.W.WW.','...W...W...','W...WWW...W','...WWWWW...','....WWW....'],
+  sync:['...WWWW..W.','..WW..WWWW.','.WW....WWW.','.W....WWWW.','...........','.WWWW....W.','.WWW....WW.','.WWWW..WW..','.W..WWWW...'],
   back:['....WW.','...WW..','..WW...','.WW....','WW.....','.WW....','..WW...','...WW..','....WW.'],
   book:['.WWWW.WWWW.','W....W....W','W.WW.W.WW.W','W....W....W','W.WW.W.WW.W','W....W....W','W....W....W','W.WWWW.WW.W','.W...W...W.'],
   skin:['..WW...WW..','.WW.WWW.WW.','WWW.....WWW','WWW.....WWW','..WW...WW..','..WWWWWWW..','..WWWWWWW..','..WWWWWWW..','..WWWWWWW..'],
@@ -2042,10 +2108,58 @@ function tabs(ctx,s,key,options,selected,y,colors){
   options.forEach((v,i)=>pill(ctx,s,key,v,15+(i+.5)*step,y,step-6,colors?colors[i]:mint,i===selected,i))
 }
 function track(ctx,s,y){
+  if(!s.sound.music){
+    icon(ctx,'quiet',134,y,1.3,lavender)
+    label(ctx,'背景音乐已关',214,y,14,lavender)
+    target(s,'sound',200,y,222,36)
+    return
+  }
   const text=s.nextSong.title+'   /   '+s.nextSong.bpm+' BPM'
   const d=text.length>16?109:99
   icon(ctx,'music',200-d,y,1.39,mint)
   label(ctx,text,212,y,14,lavender)
+  target(s,'sound',200,y,252,36)
+}
+function sound(ctx,s){
+  const y=s.h*.5,from=s.stack[s.stack.length-1]
+  const list=s.pickTracks,selected=s.data.tracks.length
+  rect(ctx,0,0,400,s.h,'rgba(6,4,27,.80)')
+  panel(ctx,24,y-251,352,485,'#9271ea','#19143b',13)
+  label(ctx,list?'闯关歌单':'声音设置',200,y-213,25,white,'center','900')
+  for(const d of [-1,1])sparkle(ctx,200+d*105,y-212,1.7,gold)
+  const helper=list?'只选一首可固定播放，多首随机轮换':s.muted?'已静音，恢复后沿用之前的设置':s.canExport?'自动保存，也用于回放和视频':'自动保存，也用于回放'
+  label(ctx,helper,200,y-178,14,s.muted&&!list?gold:lavender)
+  const song=from==='replay'?s.playback?.song:from==='playing'||from==='paused'?s.song:s.nextSong
+  const rows=list?songs.map((v,i)=>[v.id,v.title,'music',[pink,mint,gold][i],
+    v.bpm+' BPM'+(v===song&&(from==='playing'||from==='paused')?'   ·   本局配乐':'')]):
+    [['music','背景音乐','music',mint,song?song.title+'  ·  '+song.bpm+' BPM':'随连击增强的电音'],
+    ['hit','撞砖音效','brick',pink,'方块击碎时的打击声'],
+    ['power','技能音效','bolt',gold,'分裂和闪电的提示声']]
+  rows.forEach(([key,title,type,c,sub],i)=>{
+    const cy=y-120+i*85,on=list?s.data.tracks.includes(key):s.sound[key]
+    panel(ctx,42,cy-36,316,72,on?'#65549d':'#433967',on?'#292052':'#201b40',7)
+    mark(ctx,type,72,cy,2.05,on?c:dim)
+    label(ctx,title,98,cy-11,18,on?white:lavender,'left','800')
+    label(ctx,sub,98,cy+15,12.5,on?lavender:'#a398c8','left')
+    const x=281
+    box(ctx,x,cy-15,59,30,8,on?mint:'#554c80')
+    box(ctx,on?x+34:x+4,cy-11,21,22,5,on?'#152b40':lavender)
+    label(ctx,on?'开':'关',on?x+17:x+42,cy,14,on?ink:white,'center','900')
+    target(s,list?'songChoice':'channel',200,cy,316,76,key)
+  })
+  if(list){
+    const note=!s.sound.music?'背景音乐已关，打开后使用此歌单':selected===1?'下局固定播放选中的歌曲':'已选 '+selected+' 首，下局开始随机轮换'
+    label(ctx,s.trackHint||note,200,y+118,14,s.trackHint?gold:lavender)
+    pill(ctx,s,'soundList','返回设置',115,y+178,148,lavender,false,undefined,51)
+  }else{
+    mark(ctx,'list',64,y+117,1.57,lavender)
+    label(ctx,'选择歌单',86,y+117,16,white,'left','800')
+    label(ctx,selected===1?'固定播放  ·  1 首':'随机播放  ·  '+selected+' 首',312,y+117,14,lavender,'right')
+    ctx.save();ctx.translate(332,y+117);ctx.scale(-1,1);mark(ctx,'back',0,0,1.43,mint);ctx.restore()
+    target(s,'soundList',200,y+117,316,47)
+    pill(ctx,s,'mute',s.silent?'恢复声音':'一键静音',115,y+178,148,lavender,false,undefined,51)
+  }
+  pill(ctx,s,'closeSound',from==='playing'?'继续游戏':from==='replay'&&s.replayAfterSound?'继续回放':'完成',284,y+178,148,mint,true,undefined,51)
 }
 function preview(ctx,s,kind,j,x,y,scale=1,focus=false){
   const t=s.clock,v=focus?13:7.8,k=focus?1.1:1
@@ -2090,7 +2204,7 @@ function home(ctx,s){
     target(s,'gift',258,34,43,48)
   }
   smallButton(ctx,'help',310,34);target(s,'help',310,34)
-  smallButton(ctx,s.muted?'quiet':'speaker',363,34);target(s,'mute',363,34)
+  smallButton(ctx,s.silent?'quiet':'speaker',363,34);target(s,'sound',363,34)
   logo(ctx,200,titleY+1.6*Math.sin(t*2),3.59+.39*tall)
   sparkle(ctx,36,titleY-22,1.22,mint);sparkle(ctx,362,titleY+27,1.64,pink)
   label(ctx,theme.name,200,wallY-33,21,c,'center','900')
@@ -2227,18 +2341,94 @@ function players(ctx,s){
     const x=21+(i%2)*185,y=start+Math.floor(i/2)*step,active=s.data.who===i,p=s.data.profiles[i]
     panel(ctx,x,y,172,step-13,active?mint:'#514489',active?'#163346':'#201b45')
     sprite(ctx,i,x+86,y+(step-13)*.33,Math.min(82,step*.55))
+    if(s.friends?.available&&s.friends.member(i))mark(ctx,'sync',x+20,y+19,1.45,mint)
     label(ctx,'P'+(i+1)+'  '+name,x+86,y+(step-13)*.68,18,active?mint:white)
     if(active)mark(ctx,'tick',x+150,y+19,1.58,mint)
     label(ctx,p.history.length?p.done.length+' 张图鉴   ·   '+p.best.score+' 分':'尚未开局',x+86,y+(step-13)*.87,13,lavender)
     target(s,'switch',x+86,y+(step-13)/2,172,step-13,i)
   })
   label(ctx,'同一台设备轮流玩，比比谁能连过更多关',200,h-90,15,white)
-  label(ctx,'仅保存在本机，不需要登录',200,h-55,14,lavender)
+  label(ctx,s.friends?.available?'进度存本机，加入好友榜后同步个人最佳':'仅保存在本机，不需要登录',200,h-55,14,lavender)
+}
+function rankHeader(ctx,s,text){
+  if(!s.friends){page(ctx,s,'本机排行榜',text);extra(ctx,s,'history','list');return}
+  page(ctx,s,'',text)
+  pill(ctx,s,'friendView','本机排行榜',137,38,124,lavender,!s.friendView,0,42)
+  pill(ctx,s,'friendView','好友榜',267,38,116,mint,s.friendView,1,42)
+  if(s.friendView&&s.friends.member(s.data.who))extra(ctx,s,'friendRefresh','sync')
+  else extra(ctx,s,'history','list')
+}
+function friendRanks(ctx,s){
+  const h=s.h,k=s.category,day=k===4,board=s.friends.board(k),{rows,status,joined}=board
+  const offline=!s.friends.available
+  if(board.pending){
+    rankHeader(ctx,s,board.label+'   ·   '+(board.cancelled?'待确认退出':board.blocked?'请查看设置':'待加入'))
+    const y=(h-53)/2
+    panel(ctx,20,127,360,h-307,'#584994','#201b46')
+    sprite(ctx,board.avatar,200,y-83,94)
+    sparkle(ctx,114,y-110,1.5,mint);sparkle(ctx,279,y-60,1.4,pink)
+    label(ctx,board.name,200,y-4,22,white)
+    label(ctx,board.cancelled?'已停止同步':board.score?'待同步  '+board.score+' 分':'尚未加入好友榜',200,y+47,19,gold)
+    label(ctx,board.hint,200,y+92,board.hint.length>21?13:15,lavender)
+    primary(ctx,s,'play','先玩一局',h-118,248)
+    pill(ctx,s,'friendDialog','查看入榜设置',200,h-45,238,lavender,false,'settings')
+    return
+  }
+  if(!joined){
+    rankHeader(ctx,s,'P'+(s.data.who+1)+'  '+R.names[s.data.who]+'   ·   '+(offline?'离线试玩':'邀请朋友，一起冲榜'))
+    const y=h*.356
+    panel(ctx,20,127,360,h-307,'#584994','#201b46')
+    for(let i=0;i<3;i++){
+      const x=200+(i-1)*92,sy=i===1?y-36:y-9
+      const col=[blue,gold,pink][i]
+      panel(ctx,x-42,sy+43,84,i===1?72:45,col,'#312658')
+      digits(ctx,[2,1,3][i],x,sy+65,i===1?3.4:2.6,col,'center')
+      sprite(ctx,[1,0,2][i],x,sy,i===1?76:60)
+    }
+    sparkle(ctx,58,y-31,1.5,mint);sparkle(ctx,330,y-57,1.4,pink)
+    mark(ctx,'star',200,y-92,2.1,gold)
+    label(ctx,offline?'好友榜需要联网':'谁能拿下第一名？',200,y+134,23,white)
+    label(ctx,offline?'请从本机试玩服务打开游戏':'创建榜单，把邀请链接发给朋友',200,y+178,16,mint)
+    label(ctx,offline?'离线对局仍会记入本机榜':'加入后自动更新，只比真实对局',200,y+207,15,lavender)
+    if(!offline){
+      primary(ctx,s,'friendDialog','创建好友榜',h-118,252)
+      pill(ctx,s,'friendDialog','已有邀请？粘贴链接',200,h-45,238,lavender,false,'paste')
+    }else pill(ctx,s,'friendView','回到本机排行榜',200,h-83,226,mint,true,0)
+    return
+  }
+  rankHeader(ctx,s,board.label+'   ·   '+board.count+' 人   ·   '+status)
+  tabs(ctx,s,'rankTab',R.pages,k,126)
+  const step=Math.min(88,(h-337)/5),pages=Math.max(1,Math.ceil(rows.length/5))
+  s.rankPage=Math.max(0,Math.min(s.rankPage,pages-1))
+  if(!rows.length){
+    icon(ctx,'trophy',200,h*.43-42,5)
+    label(ctx,day?'今天还没有挑战成绩':'等你打出第一份成绩',200,h*.43+27,20,white)
+    label(ctx,day?'每日榜按北京时间零点更新':'结算后自动上榜，个人最佳会保留',200,h*.43+66,15,lavender)
+    primary(ctx,s,day?'startDaily':'play',day?'开始挑战':'开始游戏',h*.43+132,218)
+  }
+  rows.slice(s.rankPage*5,s.rankPage*5+5).forEach((row,i)=>{
+    const y=168+i*step,bh=step-9,cy=y+bh*.5
+    panel(ctx,18,y,364,bh,row.me?'#49bbba':'#493b7f',row.me?'#143340':'#1e1842')
+    digits(ctx,row.place,44,cy,2.25,[gold,blue,'#ffa77b'][row.place-1]||lavender,'center')
+    sprite(ctx,row.avatar,83,cy,Math.min(46,bh-10))
+    label(ctx,row.name,114,cy-(row.me?9:0),row.name.length>=7?14:16,row.me?mint:white,'left')
+    if(row.me)label(ctx,'我',114,cy+12,12,mint,'left')
+    const txt=day?row.clears+'/3 关   '+row.broken+' 块':row.value+' '+['关','连击','块','分'][k]
+    label(ctx,txt,362,day?cy-10:cy,day?14:txt.length>=10?14:17,gold,'right')
+    if(day)label(ctx,row.score+' 分',362,cy+11,13,lavender,'right')
+  })
+  if(s.rankPage>0)arrow(ctx,s,'rankPage',49,h-139,-1)
+  if(s.rankPage+1<pages)arrow(ctx,s,'rankPage',351,h-139,1)
+  const my=rows.find(v=>v.me)
+  if(rows.length)label(ctx,(my?'我排第 '+my.place+' 名':'我还没有成绩')+(pages>1?'    ·    '+(s.rankPage+1)+' / '+pages:''),200,h-140,16,mint)
+  label(ctx,board.hint||(day?'今日先比通关，再比击碎和得分':'普通闯关单局最佳  ·  同成绩并列'),200,h-94,14,lavender)
+  pill(ctx,s,'friendDialog','榜单设置',105,h-46,170,lavender,false,'settings')
+  pill(ctx,s,'friendDialog','邀请好友',295,h-46,170,mint,true,'invite')
 }
 function ranks(ctx,s){
+  if(s.friendView&&s.friends){friendRanks(ctx,s);return}
   const h=s.h,k=s.category,day=k===4,rows=R.ranking(s.data,k,s.day)
-  page(ctx,s,'本机排行榜',day?s.day+'    ·    先比通关，再比击碎和得分':'每位玩家各项单局最佳  ·  不含每日挑战')
-  extra(ctx,s,'history','list')
+  rankHeader(ctx,s,day?s.day+'    ·    先比通关，再比击碎和得分':'每位玩家各项单局最佳  ·  不含每日挑战')
   tabs(ctx,s,'rankTab',R.pages,k,126)
   const step=Math.min(88,(h-282)/6),top=172
   if(!rows.length){
@@ -2324,7 +2514,9 @@ function overlay(ctx,s){
   }
   const info=s.practice?'续关演练  ·  不计成绩':daily?'每日挑战  ·  '+r.daily.day:
     s.record?'本机个人新高分':r.revived?'普通闯关  ·  已续关':lv.theme.name+'  ·  '+lv.name
-  label(ctx,info,200,a+38,15,s.record?gold:lavender)
+  const sync=!s.practice&&r.score&&s.friends?.summary?.(s.data.who)
+  const caption=sync?(daily?'每日挑战':s.record?'本机新高分':r.revived?'已续关':'普通闯关')+'  ·  '+sync:info
+  label(ctx,caption,200,a+38,15,s.record?gold:lavender)
   const vals=[['通关',r.wavesCleared],['最高连击',r.bestCombo],['击碎',r.broken],['最高球数',r.peakBalls]]
   vals.forEach(([k,v],i)=>{
     const x=80+i*80
@@ -2343,10 +2535,11 @@ function overlay(ctx,s){
   }
   else label(ctx,'♪  '+s.song.title+'  ·  '+s.song.bpm+' BPM',200,y+33,14,lavender)
   primary(ctx,s,'retry',daily?'再次挑战':'再来一局',y+94,248)
+  const rankName=s.friends&&s.friends.member(s.data.who)?'好友榜':daily?'今日榜':'本机榜单'
   if(s.runClip&&!s.practice){
     pill(ctx,s,'replay',r.peakBalls>1?'本局高光':'本局回看',123,y+165,143,pink,true)
-    pill(ctx,s,'ranks',daily?'今日榜':'本机榜单',277,y+165,143,mint,false,daily?4:3)
-  }else if(!s.practice)pill(ctx,s,'ranks','本机榜单',200,y+165,232,mint)
+    pill(ctx,s,'ranks',rankName,277,y+165,143,mint,false,daily?4:3)
+  }else if(!s.practice)pill(ctx,s,'ranks',rankName,200,y+165,232,mint,false,daily?4:3)
   else label(ctx,'演练不会留下回放',200,y+165,15,lavender)
   label(ctx,'返回首页',200,y+217,17,lavender)
   target(s,'home',200,y+217,192,46)
@@ -2381,7 +2574,7 @@ function replay(ctx,s){
     primary(ctx,s,'play','开始游戏',h-115)
     return
   }
-  extra(ctx,s,'mute',s.muted?'quiet':'speaker')
+  extra(ctx,s,'sound',s.silent?'quiet':'speaker')
   const fh=Math.min(h-244,622),fw=fh*9/16,y=81,x=200-fw/2
   panel(ctx,x-4,y-4,fw+8,fh+8,'#7663bb',dark,6)
   ctx.save();ctx.translate(x,y);film(ctx,p,fw,fh);ctx.restore()
@@ -2427,7 +2620,7 @@ function rewards(ctx,s){
   primary(ctx,s,'back','返回结算',h-61,238)
 }
 const screens={home,gallery,closet,daily,players,ranks,history,help,replay,rewards}
-module.exports={screens,overlay,film,mark,sprite,brickPicture}
+module.exports={screens,overlay,film,mark,sprite,brickPicture,sound}
 
 })
 define('./panels.js',(module,require)=>{
@@ -2590,7 +2783,7 @@ module.exports = function createSidebar(tt) {
 define('./core.js',(module,require)=>{
 'use strict'
 const {Round,clamp}=require('./round.js')
-const {shuffle}=require('./playlist.js')
+const {shuffle,songs,selection}=require('./playlist.js')
 const {dayKey,challenge,randomStream,level}=require('./levels.js')
 const art=require('./art.js')
 const panels=require('./panels.js')
@@ -2603,9 +2796,17 @@ module.exports=function createGame(opts) {
   const now=opts.now||Date.now
   const s={mode:'home',clock:0,data,round:null,muted:data.muted,sidebar:opts.sidebar,
     preview:typeof opts.practice==='function',targets:[],day:dayKey(now()),stack:[],category:0,
-    canExport:!!opts.exporter,video:{},type:0,item:0}
+    canExport:!!opts.exporter,video:{},type:0,item:0,friends:opts.friends}
   const audio=opts.audio,next=shuffle(opts.musicRandom)
-  const fx={sound:name=>audio.sfx(name),buzz:()=>opts.vibrate()}
+  function applySound(){
+    s.sound={music:!s.muted&&data.sound.music,hit:!s.muted&&data.sound.hit,power:!s.muted&&data.sound.power}
+    s.silent=!s.sound.music&&!s.sound.hit&&!s.sound.power
+    if(audio.settings)audio.settings(s.sound)
+    else audio.mute(s.silent)
+  }
+  applySound()
+  function sound(name){if(s.sound[name==='power'?'power':'hit'])audio.sfx(name)}
+  const fx={sound,buzz:()=>opts.vibrate()}
   const gold=()=>!!(s.sidebar&&s.sidebar.active)
   const offerOpen=()=>['offer','request','demo','revived'].includes(s.mode)
   let pointer=false,adTap=false,recording=null,pageClock=-10,downAt=null
@@ -2629,7 +2830,7 @@ module.exports=function createGame(opts) {
     s.bestClip=clips[data.who]
   }
   function cue(){
-    if(!s.nextSong)s.nextSong=next()
+    if(!s.nextSong||!data.tracks.includes(s.nextSong.id))s.nextSong=next(data.tracks,s.song)
     if(audio.prepare)audio.prepare(s.nextSong)
   }
   who();cue()
@@ -2656,6 +2857,7 @@ module.exports=function createGame(opts) {
     mode('home')
   }
   function back(){
+    if(s.mode==='sound'){closeSound();return}
     if(s.mode==='replay')closeReplay()
     if(s.mode==='demo'){openOffer();return}
     if(s.mode==='offer'||s.mode==='request'){settle();return}
@@ -2703,10 +2905,11 @@ module.exports=function createGame(opts) {
     const r=s.round
     if(s.practice||!r)return
     if(r.time>0&&r.score){
-      records.commit(s.player,r,s.runId,now())
+      const entry=records.commit(s.player,r,s.runId,now())
       s.record=!r.daily&&r.score>s.before.score
       s.unlocks=records.owned(s.player,gold()).filter(n=>!s.before.owned.includes(n))
       save()
+      if(s.friends)s.friends.earned(data.who,entry)
     }
     storeClip()
   }
@@ -2782,7 +2985,7 @@ module.exports=function createGame(opts) {
   function openReplay(){
     s.fromClip=s.mode
     const c=s.mode==='end'?s.runClip:s.bestClip
-    s.playback=c?replay.player(c,{sound:name=>{if(s.running)audio.sfx(name)},buzz(){}}):null
+    s.playback=c?replay.player(c,{sound:name=>{if(s.running)sound(name)},buzz(){}}):null
     s.video={};s.running=false
     push('replay')
     if(s.playback)playTape()
@@ -2797,7 +3000,7 @@ module.exports=function createGame(opts) {
         if(v!==s.video)return
         v.progress=t
         s.playback.seek(s.playback.clip.duration*t)
-      })
+      },{...s.sound})
       v.task.result.then(file=>{
         if(s.video!==v)return
         v.busy=false;v.file=file;v.share=opts.exporter.canShare(file)
@@ -2806,6 +3009,11 @@ module.exports=function createGame(opts) {
   }
   function suspend(){
     pointer=adTap=false;downAt=null
+    if(s.mode==='sound'){
+      s.replayAfterSound=false
+      if(s.stack[s.stack.length-1]==='playing')s.stack[s.stack.length-1]='paused'
+      return
+    }
     if(s.mode==='playing'){mode('paused');audio.pause()}
     else if(s.mode==='replay'){
       if(s.running)playTape()
@@ -2817,19 +3025,84 @@ module.exports=function createGame(opts) {
       mode('playing');audio.energy(s.round.energy);audio.play(s.round.time)
     }
   }
-  function toggleMute(){s.muted=!s.muted;audio.mute(s.muted);save()}
+  function openSound(){
+    if(s.mode==='replay'&&s.video.busy){notify('视频制作完成后可调整声音');return}
+    s.pickTracks=false;s.trackHint=''
+    s.replayAfterSound=s.mode==='replay'&&s.running
+    if(s.replayAfterSound)playTape()
+    if(s.mode==='playing')audio.pause()
+    push('sound')
+  }
+  function closeSound(){
+    s.pickTracks=false;s.trackHint=''
+    const prev=s.stack.pop()||'home'
+    mode(prev)
+    if(prev==='playing'){audio.energy(s.round.energy);audio.play(s.round.time)}
+    if(prev==='replay'&&s.replayAfterSound&&!s.running)playTape()
+    s.replayAfterSound=false
+  }
+  function saveSound(){
+    applySound();save()
+    if(s.playback&&s.video.file)s.video={message:'声音已调整，请重新生成视频'}
+  }
+  function toggleMute(){
+    if(s.silent){
+      s.muted=false
+      if(!Object.values(data.sound).some(Boolean))data.sound={music:true,hit:true,power:true}
+    }else s.muted=true
+    saveSound()
+  }
+  function toggleChannel(k){
+    if(!['music','hit','power'].includes(k))return
+    if(s.muted){
+      data.sound={music:false,hit:false,power:false}
+      s.muted=false
+    }
+    data.sound[k]=!data.sound[k]
+    saveSound()
+    if(data.sound[k]&&k!=='music')sound(k==='power'?'power':'hit0')
+  }
+  function toggleTrack(id){
+    if(!songs.some(s=>s.id===id))return
+    const on=data.tracks.includes(id)
+    if(on&&data.tracks.length===1){
+      s.trackHint='请留一首歌，静音可关闭背景音乐'
+      return
+    }
+    s.trackHint=''
+    data.tracks=selection(on?data.tracks.filter(v=>v!==id):data.tracks.concat(id))
+    // A running game and a replay always keep their exact original pair.
+    if(s.stack[s.stack.length-1]==='home')cue()
+    save()
+  }
   function act(key,arg){
     switch(key){
       case 'home':home();break
       case 'back':back();break
       case 'gift':s.sideError='';push('gift');break
       case 'mute':toggleMute();break
+      case 'sound':openSound();break
+      case 'channel':toggleChannel(arg);break
+      case 'soundList':s.pickTracks=!s.pickTracks;s.trackHint='';break
+      case 'songChoice':toggleTrack(arg);break
+      case 'closeSound':closeSound();break
       case 'practice':practice();break
       case 'help':case 'daily':case 'players':push(key);break
       case 'history':s.historyPage=0;push(key);break
       case 'historyPage':s.historyPage+=arg;break
-      case 'ranks':s.category=arg||0;push('ranks');break
-      case 'rankTab':s.category=arg;break
+      case 'ranks':
+        s.friendView=!!s.friends&&s.friends.member(data.who)
+        s.category=arg||(s.friendView?3:0);s.rankPage=0;push('ranks')
+        if(s.friendView)s.friends.refresh()
+        break
+      case 'rankTab':s.category=arg;s.rankPage=0;break
+      case 'rankPage':s.rankPage+=arg;break
+      case 'friendView':
+        s.friendView=!!arg;s.rankPage=0
+        if(arg){if(!s.category)s.category=3;s.friends.refresh()}
+        break
+      case 'friendDialog':s.friends.open(arg);break
+      case 'friendRefresh':s.friends.refresh();break
       case 'switch':
         data.who=arg;who();home();save()
         notify('当前玩家   P'+(data.who+1)+' '+records.names[data.who]);break
@@ -2902,7 +3175,7 @@ module.exports=function createGame(opts) {
       else if(s.mode==='offer'&&near(200,rel+16,288,60))adTap=true
     }else if(s.mode==='playing'){
       if(near(363,35))suspend()
-      else if(near(310,35))toggleMute()
+      else if(near(310,35))openSound()
       else if(y>68){pointer=true;s.round.steer(x)}
     }else{
       const t=hit(x,y)
@@ -2931,6 +3204,17 @@ module.exports=function createGame(opts) {
   }
   function key(k){
     if(k==='m'||k==='M'){toggleMute();return}
+    if(s.mode==='sound'){
+      if(k==='s'||k==='S'||(k==='Escape'&&s.pickTracks))act('soundList')
+      else if(['Escape',' ','Enter'].includes(k))closeSound()
+      else if(['1','2','3'].includes(k)){
+        const i=Number(k)-1
+        if(s.pickTracks)toggleTrack(songs[i].id)
+        else toggleChannel(['music','hit','power'][i])
+      }
+      return
+    }
+    if((k==='s'||k==='S')&&['home','playing','replay','paused'].includes(s.mode)){openSound();return}
     if(k==='Escape'){if(s.mode==='playing')suspend();else if(s.mode!=='home')back();return}
     if(k==='r'||k==='R'){
       if(s.mode==='ranks')back()
@@ -2981,7 +3265,14 @@ module.exports=function createGame(opts) {
     art.rect(ctx,0,0,s.w,s.height,'#121033')
     ctx.save()
     ctx.translate(s.ox,s.oy);ctx.scale(s.scale,s.scale)
-    if(menu.screens[s.mode])menu.screens[s.mode](ctx,s)
+    if(s.mode==='sound'){
+      const from=s.stack[s.stack.length-1]
+      if(from==='playing'||from==='paused')art.play(ctx,s)
+      else if(from==='replay')menu.screens.replay(ctx,s)
+      else menu.screens.home(ctx,s)
+      s.targets=[];menu.sound(ctx,s)
+    }
+    else if(menu.screens[s.mode])menu.screens[s.mode](ctx,s)
     else if(s.mode==='gift'){menu.screens.home(ctx,s);s.targets=[];panels.gift(ctx,s)}
     else{
       art.play(ctx,s.mode==='end'&&s.runSkin?{...s,skin:s.runSkin}:s)
@@ -2995,7 +3286,12 @@ module.exports=function createGame(opts) {
     }
     ctx.restore()
   }
-  return {resize,frame,pointerDown:down,pointerMove:move,pointerUp:up,suspend,key,state:s}
+  function showFriends(){
+    if(!s.friends)return
+    if(s.mode!=='ranks')push('ranks')
+    s.friendView=true;s.category=3;s.rankPage=0
+  }
+  return {resize,frame,pointerDown:down,pointerMove:move,pointerUp:up,suspend,key,state:s,showFriends}
 }
 
 })
@@ -3181,15 +3477,16 @@ function exportOptions(){
     const c=can.getContext('2d',{alpha:false})
     return {can,draw(t){player.seek(t);menus.film(c,player,width,height)}}
   }
-  async function soundtrack(clip,duration,job){
+  async function soundtrack(clip,duration,job,channels){
     const context=new Offline(2,Math.ceil(duration*rate),rate)
     const master=context.createGain()
     master.connect(context.destination);master.gain.value=.92
     master.gain.setValueAtTime(.92,duration-.14)
     master.gain.linearRampToValueAtTime(0,duration)
     const buffers={}
-    const pair=[clip.song,clip.song+'_low']
-    await Promise.all([...pair,'power','hit0','hit1','hit2','hit3'].map(async name=>{
+    const pair=channels.music?[clip.song,clip.song+'_low']:[]
+    const fx=['power','hit0','hit1','hit2','hit3'].filter(n=>channels[n==='power'?'power':'hit'])
+    await Promise.all([...pair,...fx].map(async name=>{
       const buf=Uint8Array.from(atob(files[name]),str=>str.charCodeAt(0))
       buffers[name]=await context.decodeAudioData(buf.buffer)
     }))
@@ -3201,6 +3498,7 @@ function exportOptions(){
     }
     let t=0
     const p=tape.player(clip,{buzz(){},sound(name){
+      if(!buffers[name])return
       const [node,gain]=source(name)
       gain.value=name==='power'?.72:.48
       node.start(t)
@@ -3215,8 +3513,10 @@ function exportOptions(){
     for(let i=0;i<=steps;i++){
       t=Math.min(i/60,duration)
       const e=p.seek(t).energy,vol=.37+.49*e,clean=vol*e*e*(3-2*e)
-      gains[0].linearRampToValueAtTime(clean,t)
-      gains[1].linearRampToValueAtTime(vol-clean,t)
+      if(channels.music){
+        gains[0].linearRampToValueAtTime(clean,t)
+        gains[1].linearRampToValueAtTime(vol-clean,t)
+      }
       if(i%120===119){await handoff();job.check()}
     }
     return context.startRendering()
@@ -3325,14 +3625,14 @@ function exportOptions(){
       job.halt=null
     }
   }
-  function record(clip,report){
+  function record(clip,report,channels={music:true,hit:true,power:true}){
     let cancelled=false
     const job={report,check(){if(cancelled)throw Error('Cancelled')}}
     // A live context must be created from the user's tap on some phones.
     if(AC&&recorder){job.context=new AC({sampleRate:rate});job.context.resume().catch(()=>{})}
     async function make(){
       const frames=Math.ceil(clip.duration*fps)
-      const sound=await soundtrack(clip,frames/fps,job)
+      const sound=await soundtrack(clip,frames/fps,job,channels)
       job.check()
       let blob
       if(codecs){
@@ -3365,13 +3665,535 @@ function exportOptions(){
   }
 }
 
+// Web-only friend rooms. No social SDKs and no submission before joining.
+function friendOptions(){
+  const R=modules['./records.js'],dayKey=modules['./levels.js'].dayKey
+  const host=location.hostname,local=(host==='127.0.0.1'||host==='localhost')&&location.protocol==='http:'
+  const published=location.origin==='https://xiaohantian.github.io'&&/^\/beatburst-play\/(index\.html)?$/.test(location.pathname)
+  const service=published?({"url":"https://ep-morning-smoke-brl33eau.apirest.c-6.ap-southeast-1.aws.neon.tech/neondb/rest/v1","auth":"https://ep-morning-smoke-brl33eau.neonauth.c-6.ap-southeast-1.aws.neon.tech/neondb/auth"}):null
+  const available=!!(local||service)
+  const route='/rest/v1/rpc/beatburst_board'
+  const url=local?location.origin+route:service?service.url+'/rpc/beatburst_board':''
+  let visitor=null,expires=0
+  async function authorize(signal){
+    if(visitor&&Date.now()<expires)return visitor
+    // A short-lived anonymous token from Neon is confined to RAM. It has
+    // no table rights, and cannot identify a player or a room.
+    const res=await fetch(service.auth+'/token/anonymous',{
+      credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal})
+    if(!res.ok)throw Error(res.status===429?'slow':'offline')
+    const data=await res.json()
+    if(typeof data?.token!=='string'||data.token.length>8192||!data.token)throw Error('offline')
+    const stamp=typeof data.expires_at==='number'?data.expires_at*(data.expires_at<1e12?1000:1):Date.parse(data.expires_at)
+    expires=Number.isFinite(stamp)?Math.min(stamp-30000,Date.now()+240000):Date.now()+60000
+    visitor=data.token
+    return visitor
+  }
+  const salt='beatburst.friends.v1.',roomPattern=/^[0-9a-f]{32}$/,idPattern=/^[0-9a-f]{64}$/
+  const namePattern=/^[\u4e00-\u9fffA-Za-z0-9_]{1,8}$/
+  const errors={
+    missing:'这份邀请已失效，请朋友重新邀请',invalid:'邀请信息有误，请重新复制完整链接',
+    score:'成绩数据异常，本机记录仍会保留',taken:'这个昵称有人用了，换一个试试',
+    conflict:'这份邀请不能使用，请重新创建',full:'这个好友榜已满 32 人',capacity:'试玩榜已满，请稍后再试',
+    name:'请输入 1 至 8 个汉字、数字、英文字母或下划线',slow:'操作过快，请稍后重试',
+    membership:'本次入榜已失效，请重新加入',storage:'浏览器未能保存，请检查存储权限和空间',
+    offline:'暂时连不上好友榜，请联网后重试',other:'这个玩家已经加入其他榜单，请先在设置里退出',
+    unavailable:'请用联网试玩地址打开',duplicate:'你已经加入了这个好友榜'
+  }
+  const prefix='#bb1-'
+  const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')
+  const own=i=>salt+i
+  const n4=v=>({clears:v.clears,combo:v.combo,broken:v.broken,score:v.score})
+  const nd=v=>({day:v.day,clears:v.clears,broken:v.broken,score:v.score})
+  function validStats(v,daily=false){
+    return !!v&&['clears','broken','score',...(daily?[]:['combo'])].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0&&v[k]<=2000000000)&&
+      (!daily||/^\d{4}-\d{2}-\d{2}$/.test(v.day))
+  }
+  function isBoard(b){
+    return !!b&&/^\d{4}-\d{2}-\d{2}$/.test(b.day)&&Array.isArray(b.members)&&b.members.length<=32&&
+      b.members.filter(m=>m&&m.me===true).length===1&&b.members.every(m=>m&&typeof m.me==='boolean'&&
+        Number.isInteger(m.avatar)&&m.avatar>=0&&m.avatar<=5&&typeof m.name==='string'&&namePattern.test(m.name)&&
+        validStats(m.best)&&(!m.daily||validStats(m.daily,true)))
+  }
+  const load=i=>{
+    try{
+      const entry=JSON.parse(localStorage.getItem(own(i)))
+      if(!entry||!roomPattern.test(entry.room)||!idPattern.test(entry.player))return null
+      if(entry.pending===true){
+        if(!namePattern.test(entry.name)||!Number.isInteger(entry.avatar)||entry.avatar<0||entry.avatar>5)return null
+        entry.dirty=true
+        delete entry.leaving
+      }else if(entry.pending||!isBoard(entry.cache))return null
+      if(entry.best&&!validStats(entry.best))delete entry.best
+      if(entry.daily&&!validStats(entry.daily,true))delete entry.daily
+      return entry
+    }catch(_){return null}
+  }
+  let app,dialog,invite='',busy=false,view='',pairRequest=false,avatar=0,suffix='',later=false
+  const accounts=R.names.map((_,i)=>load(i))
+  const states=R.names.map(()=>({last:0,retry:0,running:null,error:'',writes:0,failures:0}))
+  const index=()=>app.state.data.who
+  const member=i=>!!accounts[i]
+  const persist=(i,item)=>{
+    try{
+      if(item)localStorage.setItem(own(i),JSON.stringify(item))
+      else localStorage.removeItem(own(i))
+      accounts[i]=item
+    }catch(_){throw Error('storage')}
+  }
+  const changed=i=>{states[i].writes++;states[i].error='';states[i].retry=0}
+  function merge(item,entry){
+    if(!entry||!entry.score)return false
+    if(entry.day){
+      if(entry.day!==dayKey())return false
+      const d=item.daily
+      if(d&&entry.day===d.day&&(entry.clears<d.clears||entry.clears===d.clears&&
+          (entry.broken<d.broken||entry.broken===d.broken&&entry.score<=d.score)))return false
+      item.daily=nd(entry)
+    }else{
+      const b=item.best||{clears:0,combo:0,broken:0,score:0}
+      const updated=n4(entry)
+      for(const k of Object.keys(b))updated[k]=Math.max(b[k],updated[k])
+      if(Object.keys(b).every(k=>b[k]===updated[k]))return false
+      item.best=updated
+    }
+    item.dirty=true
+    return true
+  }
+  function addHistory(item,i){
+    const p=app.state.data.profiles[i]
+    const normal=merge(item,p.best),today=merge(item,R.today(p,dayKey()))
+    return normal||today
+  }
+  async function rpc(action,item,onSend){
+    if(!available)throw Error('unavailable')
+    const payload={action,room:item.room,player:item.player}
+    if(action==='join'||action==='create'){payload.name=item.name;payload.avatar=item.avatar}
+    if(['create','join','push'].includes(action)){
+      if(item.best)payload.best=n4(item.best)
+      if(item.daily&&item.daily.day===dayKey())payload.daily=nd(item.daily)
+    }
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),local?9000:15500)
+    try{
+      const headers={'Content-Type':'application/json'}
+      const send=()=>fetch(url,{method:'POST',body:JSON.stringify({payload}),headers,
+        referrerPolicy:'no-referrer',credentials:'omit',cache:'no-store',redirect:'error',
+        keepalive:action==='push',signal:controller.signal})
+      if(!local)headers.Authorization='Bearer '+await authorize(controller.signal)
+      if(onSend)onSend()
+      let res=await send()
+      if(!local&&res.status===401){
+        visitor=null
+        headers.Authorization='Bearer '+await authorize(controller.signal)
+        if(onSend)onSend()
+        res=await send()
+      }
+      if(!res.ok)throw Error(res.status===429?'slow':'offline')
+      const data=await res.json()
+      if(data&&typeof data.error==='string'&&Object.hasOwn(errors,data.error))throw Error(data.error)
+      if(action==='leave'?data?.left!==true:!isBoard(data))throw Error('offline')
+      return data
+    }catch(e){throw Error(Object.hasOwn(errors,e.message)?e.message:'offline')}
+    finally{clearTimeout(timeout)}
+  }
+  function flush(i,read=false){
+    const a=accounts[i],state=states[i]
+    if(!a||a.leaving||!available||(!a.dirty&&!read))return Promise.resolve()
+    if(state.running)return state.running
+    if(a.pending&&a.blocked&&!a.cancelled)return Promise.resolve()
+    const rev=state.writes,action=a.pending?(a.cancelled?'leave':'join'):a.dirty?'push':'read'
+    state.running=rpc(action,a,()=>{
+      if(a!==accounts[i]||a.leaving)throw Error('offline')
+      if(action==='join'&&!a.sent){a.sent=true;persist(i,a)}
+    }).then(cache=>{
+      if(a!==accounts[i]||a.leaving)return
+      if(action==='leave'){
+        persist(i,null);changed(i);state.failures=0;return
+      }
+      if(action==='join'){
+        delete a.pending;delete a.sent
+        a.name=cache.members.find(m=>m.me).name
+        a.avatar=cache.members.find(m=>m.me).avatar
+      }
+      a.cache=cache
+      if(state.writes===rev&&action!=='read')a.dirty=false
+      state.last=Date.now();state.error='';state.retry=0;state.failures=0
+      persist(i,a)
+    }).catch(e=>{
+      if(accounts[i]!==a||a.leaving)return
+      state.error=e.message
+      state.retry=Date.now()+Math.min(120000,15000*2**Math.min(3,state.failures++))
+      if(action==='join'&&!['offline','slow','storage'].includes(e.message)){
+        a.blocked=e.message;delete a.sent
+        try{persist(i,a)}catch(_){}
+      }
+    }).finally(()=>{
+      state.running=null
+      if(accounts[i]===a&&state.writes!==rev&&a.dirty&&!a.leaving)flush(i)
+    })
+    return state.running
+  }
+  function earned(i,entry){
+    const a=accounts[i]
+    if(!a||a.leaving||a.cancelled)return
+    if(merge(a,entry)){
+      if(a.pending&&a.blocked)states[i].writes++
+      else changed(i)
+      try{persist(i,a)}catch(_){states[i].error='storage'}
+    }
+    if(a.dirty)flush(i)
+  }
+  function refresh(){return flush(index(),true)}
+  function summary(i){
+    const a=accounts[i],s=states[i]
+    if(!a||!available)return ''
+    if(a.pending)return a.cancelled?'已停止同步':a.blocked?'好友榜需处理':'好友榜待加入'
+    if(s.error==='membership'||s.error==='missing')return '好友榜已失效'
+    if(s.error==='score')return '好友榜未收录'
+    if(s.error==='storage')return '请检查存储空间'
+    if(a.dirty)return s.error?'联网后补传':'好友榜同步中'
+    if(s.error)return '好友榜待重连'
+    return s.last?'好友榜已同步':'好友榜保留最佳'
+  }
+  function tick(){
+    if(!available||!app||document.hidden||busy)return
+    const i=index(),s=states[i],a=accounts[i],now=Date.now()
+    if(!a||s.running||a.leaving||now<s.retry||(a.pending&&dialog.open))return
+    const shown=app.state.mode==='ranks'&&app.state.friendView&&!dialog.open
+    if(a.dirty||shown&&now-s.last>(local?4000:5500))flush(i,true)
+  }
+  function board(k){
+    const i=index(),a=accounts[i],s=states[i]
+    if(!a)return {joined:false,rows:[]}
+    if(a.pending)return {joined:false,pending:true,cancelled:a.cancelled,rows:[],label:'好友榜 '+a.room.slice(-4).toUpperCase(),
+      name:a.name,avatar:a.avatar,score:a.best?.score||0,blocked:a.blocked,
+      hint:a.cancelled?'恢复连接后自动确认退出':errors[a.blocked]||(s.running?'正在连接好友榜…':'恢复连接后自动加入并同步成绩')}
+    const cache=a.cache,members=cache.members
+    const d=dayKey()
+    const data={profiles:members.map(m=>({best:m.best,dates:m.daily?[m.daily]:[]}))}
+    const rows=R.ranking(data,k,d).map(r=>{
+      const m=members[r.player];return {...r,name:m.name,me:m.me,avatar:m.avatar}
+    })
+    const expired=['missing','membership'].includes(s.error)
+    const status=expired?'已失效':s.error?'待重连':s.running?'同步中':a.dirty?'待上传':s.last?'已同步':'待刷新'
+    const hint=s.error?(s.error==='offline'?(a.dirty?'成绩已暂存，联网后自动补传':'显示上次的排名，联网后自动刷新'):errors[s.error]):
+      k===4?d+'  ·  北京时间零点更新':members.length===1?'点「邀请好友」，把链接发给一起玩的朋友':''
+    return {joined:true,rows,label:'好友榜 '+a.room.slice(-4).toUpperCase(),count:members.length,status,hint}
+  }
+  function link(room){return location.origin+location.pathname.replace(/index\.html$/,'')+prefix+room}
+  function parse(value){
+    try{
+      const raw=value.trim()
+      if(roomPattern.test(raw))return raw
+      const u=new URL(raw)
+      if(u.username||u.password||u.origin!==location.origin||u.pathname.replace(/index\.html$/,'')!==location.pathname.replace(/index\.html$/,'')||
+           !u.hash.startsWith(prefix))return ''
+      const room=u.hash.slice(prefix.length)
+      return roomPattern.test(room)?room:''
+    }catch(_){return ''}
+  }
+  const $=id=>document.getElementById('bb-'+id)
+  const visible=(id,on)=>{$(id).hidden=!on}
+  const say=(id,str)=>{$(id).textContent=str}
+  const message=text=>{say('message',text);visible('message',!!text)}
+  function pickAvatar(id){
+    if(suffix&&$('name').value===R.names[avatar]+suffix)$('name').value=R.names[id]+suffix
+    avatar=id
+    Array.from($('animals').children).forEach((button,k)=>button.setAttribute('aria-pressed',String(id===k)))
+  }
+  function buildAvatars(){
+    R.names.forEach((name,k)=>{
+      const button=document.createElement('button'),canvas=document.createElement('canvas')
+      button.type='button';button.setAttribute('aria-label',name+'头像')
+      canvas.width=canvas.height=64
+      modules['./menus.js'].sprite(canvas.getContext('2d'),k,32,32,62)
+      button.appendChild(canvas)
+      button.onclick=()=>pickAvatar(k)
+      $('animals').appendChild(button)
+    })
+  }
+  function setBusy(active){
+    busy=active
+    dialog.querySelectorAll('input,button').forEach(el=>{el.disabled=active})
+    if(active)message('正在连接好友榜…')
+  }
+  function close(){
+    if(busy)return
+    dialog.close();invite='';view='';pairRequest=false;later=false
+    $('url').value='';$('name').value='';$('paste').value=''
+    document.getElementById('game').focus({preventScroll:true})
+  }
+  function show(kind){
+    if(busy)return
+    const i=index(),a=accounts[i],p=app.state.data.profiles[i]
+    const old=p.best.score>0||!!R.today(p,dayKey())?.score
+    if(kind==='join'&&a)kind=invite===a.room?'duplicate':'other'
+    if(kind==='duplicate'&&a?.pending)kind='pending'
+    if(kind==='settings'&&a?.pending)kind='pending'
+    if(kind==='pending'&&a?.cancelled)kind='cancelled'
+    if(!available)kind='unavailable'
+    view=kind;later=false;visible('later',false)
+    const joining=['create','join'].includes(kind)
+    const badges={create:'创建好友榜',join:'加入好友榜',invite:'邀请好友',settings:'榜单设置',paste:'粘贴邀请链接',
+      pending:'待加入好友榜',withdraw:'取消自动加入？',cancelled:'已停止同步',
+      leave:'退出好友榜？',invalid:'邀请链接不完整',duplicate:'已加入该榜单',other:'已加入其他榜单',unavailable:'需要联网试玩'}
+    const room=kind==='join'?invite:a?.room
+    say('tag','P'+(i+1)+'  '+R.names[i]+(room?'   /   好友榜 '+room.slice(-4).toUpperCase():'   /   碎拍弹球'))
+    say('title',badges[kind])
+    const texts={
+      pending:a?.pending?'昵称　'+a.name+'\n'+(errors[a.blocked]||'暂时还没连上好友榜。保留这台设备的存档，下次联网打开会自动重试。'):'',
+      withdraw:'将停止加入和上传。如果先前的请求已经入榜，联网后会移除你在该榜的成绩。本机进度和个人成绩仍会保留。',
+      cancelled:'已取消自动加入，暂时还没收到服务器的退出确认。恢复连接后会自动重试，期间不会上传成绩。',
+      create:'创建后把邀请链接发给朋友，你们就能在同一张榜上比分。',
+      join:'加入后玩一局，就能和朋友比分。',
+      invite:local?'这条链接仅限本机。用另一款浏览器打开，或在双人试玩页点「发起邀请」。':'把链接发给朋友。对方用原来玩过的浏览器打开，就能选择带上以前的成绩。',
+      paste:'粘贴本游戏的完整邀请链接，在下一步确认加入。',
+      settings:a?'我的昵称　'+a.name+'\n已加入此榜，个人最佳会自动同步。':'',
+      leave:'确认后会移除你在这个榜上的成绩，并停止同步。你在本机的进度和回放都会保留。',
+      duplicate:errors.duplicate,invalid:errors.invalid,other:errors.other,unavailable:errors.unavailable
+    }
+    say('intro',texts[kind])
+    const rename=kind==='pending'&&a?.blocked==='taken'
+    visible('nickname',joining||rename);visible('animals',joining);visible('prior',joining&&old);visible('consent',joining)
+    if(rename)$('name').value=a.name
+    visible('link',kind==='invite');visible('pastefield',kind==='paste')
+    visible('leave',kind==='settings'||kind==='pending');visible('reconcile',kind==='settings'&&old)
+    say('leave',kind==='pending'?'取消自动加入':'退出好友榜')
+    visible('share',kind==='invite'&&!local&&typeof navigator.share==='function')
+    visible('main',kind!=='settings')
+    if(joining){
+      const draft=readDraft(i,kind,invite)
+      pickAvatar(Number.isInteger(draft?.avatar)&&draft.avatar>=0&&draft.avatar<6?draft.avatar:(i+(kind==='join'?1:0))%6)
+      suffix=random(2).slice(-3).toUpperCase()
+      $('name').value=draft?.name||R.names[avatar]+suffix
+      $('old').checked=!!draft?.include
+      const v=[]
+      if(p.best.score)v.push('闯关 '+p.best.score+' 分')
+      const d=R.today(p,dayKey())
+      if(d&&d.score)v.push('今日 '+d.score+' 分')
+      say('priorScore',v.join('   ·   '))
+    }
+    if(kind==='invite')$('url').value=link(a.room)
+    if(kind==='paste')$('paste').value=''
+    say('main',({join:'加入好友榜',create:'创建并加入',invite:'复制邀请链接',paste:'查看邀请',leave:'确认退出',
+      pending:rename?'修改昵称并加入':a?.blocked?'返回榜单':'立即重试',withdraw:'确认取消',cancelled:'重试退出',
+      invalid:'重新粘贴',duplicate:'查看好友榜',unavailable:'知道了',other:'查看当前榜单'})[kind]||'确定')
+    say('cancel',({join:'这次不加入',invite:'完成',settings:'返回榜单',leave:'保留成绩'})[kind]||'返回')
+    $('main').classList.toggle('danger',kind==='leave'||kind==='withdraw')
+    message('')
+    if(!dialog.open)dialog.showModal()
+    $('cancel').focus({preventScroll:true})
+    dialog.scrollTop=0
+  }
+  const draftKey=i=>own(i)+'.draft'
+  function readDraft(i,action,room){
+    try{
+      const d=JSON.parse(localStorage.getItem(draftKey(i)))
+      if(d&&d.action===action&&idPattern.test(d.player)&&roomPattern.test(d.room)&&(action==='create'||d.room===room))return d
+    }catch(_){}
+    return null
+  }
+  async function join(kind,queue=false){
+    const i=index(),name=$('name').value.trim()
+    if(!namePattern.test(name)){message(errors.name);return}
+    const draft=readDraft(i,kind,invite)
+    const a={player:draft?.player||random(32),room:draft?.room||(kind==='create'?random(16):invite),name,avatar}
+    const include=$('old').checked&&!$('prior').hidden
+    if(include)addHistory(a,i)
+    const existing=load(i)
+    if(existing){accounts[i]=existing;show('settings');message('该玩家已在另一个窗口入榜');return}
+    if(queue&&later&&kind==='join'){
+      a.pending=true;a.dirty=true;a.sent=!!draft?.sent
+      try{persist(i,a);localStorage.removeItem(draftKey(i))}
+      catch(_){message(errors.storage);return}
+      changed(i);states[i].retry=Date.now()+15000
+      close();app.showFriends()
+      return
+    }
+    const request={player:a.player,room:a.room,action:kind,name,avatar,include,sent:!!draft?.sent}
+    const saveDraft=()=>{try{localStorage.setItem(draftKey(i),JSON.stringify(request))}catch(_){throw Error('storage')}}
+    try{saveDraft()}
+    catch(_){message(errors.storage);return}
+    setBusy(true)
+    try{
+      const cache=await rpc(kind,a,()=>{request.sent=true;saveDraft()})
+      const me=cache.members.find(m=>m.me)
+      a.cache=cache;a.name=me.name;a.avatar=me.avatar;a.dirty=false
+      persist(i,a)
+      localStorage.removeItem(draftKey(i))
+      changed(i);states[i].last=Date.now()
+      const pair=pairRequest
+      setBusy(false);close();app.showFriends()
+      tellDemo()
+      if(kind==='create'&&pair)sendLocalInvite(a)
+      else if(kind==='create')show('invite')
+    }catch(e){
+      setBusy(false);message(errors[e.message]||errors.offline)
+      later=kind==='join'&&['slow','offline'].includes(e.message)
+      visible('later',later)
+      if(later){
+        message('暂时连不上好友榜。可先玩，联网后再用这个浏览器打开，自动加入并同步新成绩。')
+        $('later').scrollIntoView({block:'nearest'})
+      }else if(e.message!=='storage'){request.sent=false;try{saveDraft()}catch(_){}}
+      if(e.message==='conflict')try{localStorage.removeItem(draftKey(i))}catch(_){}
+    }
+  }
+  async function resolvePending(withdraw){
+    const i=index(),a=accounts[i],s=states[i]
+    if(!a?.pending){close();app.showFriends();return}
+    if(withdraw){
+      a.leaving=true
+      setBusy(true)
+      const remove=a.sent&&!a.blocked
+      try{
+        // Persist the cancellation before awaiting a request. If the
+        // acknowledgement was lost, a reload may only send a leave.
+        persist(i,remove?{room:a.room,player:a.player,name:a.name,avatar:a.avatar,
+          pending:true,cancelled:true,dirty:true}:null)
+      }catch(_){delete a.leaving;setBusy(false);message(errors.storage);return}
+      changed(i)
+      await s.running
+      if(remove)await flush(i,true)
+      setBusy(false);close();app.showFriends();return
+    }
+    if(a.blocked==='taken'){
+      const name=$('name').value.trim()
+      if(!namePattern.test(name)){message(errors.name);return}
+      a.name=name;delete a.blocked
+      changed(i)
+      try{persist(i,a)}catch(_){message(errors.storage);return}
+    }else if(a.blocked){close();return}
+    setBusy(true);await flush(i,true);setBusy(false)
+    if(accounts[i]?.pending){show('pending');message(errors[s.error]||errors.offline);return}
+    close();app.showFriends()
+  }
+  function copy(){
+    const el=$('url'),value=el.value,done=local?'已复制，可在这台电脑的另一款浏览器打开':'已复制，发给朋友即可'
+    const fallback=()=>{
+      if(view!=='invite')return
+      el.focus();el.select();el.setSelectionRange(0,value.length)
+      try{if(document.execCommand('copy')){message(done);return}}catch(_){}
+      message('请长按选中的链接，选择复制')
+    }
+    if(!navigator.clipboard?.writeText){fallback();return}
+    navigator.clipboard.writeText(value).then(()=>{if(view==='invite')message(done)}).catch(fallback)
+  }
+  async function exit(){
+    const i=index(),a=accounts[i]
+    setBusy(true)
+    try{
+      if(a){a.leaving=true;await states[i].running;await rpc('leave',a)}
+      persist(i,null);changed(i)
+      setBusy(false);close();app.showFriends()
+    }catch(e){
+      if(a)delete a.leaving
+      setBusy(false);message(e.message==='storage'?errors.storage:'未能退出，请联网后重试。当前仍在榜上。')
+    }
+  }
+  function submit(){
+    if(busy)return
+    if(view==='pending'||view==='withdraw'||view==='cancelled')return resolvePending(view==='withdraw')
+    if(view==='create'||view==='join')return join(view)
+    if(view==='paste'){
+      invite=parse($('paste').value)
+      if(!invite){message(errors.invalid);return}
+      show('join');return
+    }
+    if(view==='invalid'){show('paste');return}
+    if(view==='invite'){copy();return}
+    if(view==='leave')return exit()
+    close()
+    if(member(index())){app.showFriends();refresh()}
+  }
+  function handleLink(){
+    if(!location.hash.startsWith(prefix))return
+    const token=parse(location.href)
+    try{window.history.replaceState(null,'',location.pathname+location.search)}catch(_){}
+    if(busy)return
+    app.suspend()
+    invite=token
+    show(invite?'join':'invalid')
+  }
+  function sendLocalInvite(a){
+    if(local&&parent!==window)parent.postMessage({kind:'bb-demo-link',room:a.room},location.origin)
+  }
+  function tellDemo(){
+    const origin=document.querySelector('meta[name="bb-demo-origin"]')?.content
+    if(accounts[index()]?.pending)return
+    if(origin&&local&&parent!==window&&member(index()))parent.postMessage({kind:'bb-demo-joined',room:accounts[index()].room},origin)
+    else if(local&&parent!==window&&member(index()))parent.postMessage({kind:'bb-demo-mine',room:accounts[index()].room},location.origin)
+  }
+  function mount(game){
+    app=game;dialog=$('dialog')
+    buildAvatars()
+    $('cancel').onclick=()=>{if(view==='leave')show('settings');else if(view==='withdraw'&&accounts[index()]?.pending)show('pending');else close()}
+    $('later').onclick=()=>{if(!busy&&later&&view==='join')join('join',true)}
+    dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
+    $('main').onclick=submit
+    dialog.addEventListener('keydown',e=>{
+      if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type==='text'&&!e.isComposing){e.preventDefault();submit()}
+    })
+    $('leave').onclick=()=>show(view==='pending'?'withdraw':'leave')
+    $('reconcile').onclick=async()=>{
+      const i=index(),a=accounts[i]
+      if(!a||busy)return
+      if(addHistory(a,i)){
+        changed(i)
+        try{persist(i,a)}catch(_){message(errors.storage);return}
+      }
+      setBusy(true)
+      await flush(i,true)
+      if(a.dirty)await flush(i)
+      setBusy(false)
+      message(states[i].error?errors[states[i].error]:'已核对个人最佳成绩')
+    }
+    $('share').onclick=()=>{
+      const value=$('url').value
+      navigator.share({title:'碎拍弹球 · 好友榜',url:value}).catch(e=>{
+        if(e.name!=='AbortError'&&view==='invite')message('请复制邀请链接发给朋友')
+      })
+    }
+    window.addEventListener('hashchange',handleLink)
+    if(local&&parent!==window)window.addEventListener('message',e=>{
+      if(e.source===parent&&e.data?.kind==='bb-demo-join'&&roomPattern.test(e.data.room)&&
+         e.origin===document.querySelector('meta[name="bb-demo-origin"]')?.content){
+        if(busy||dialog.open||!['home','ranks','end'].includes(app.state.mode)){
+          parent.postMessage({kind:'bb-demo-not-ready'},e.origin);return
+        }
+        invite=e.data.room;show('join')
+        parent.postMessage({kind:'bb-demo-ready'},e.origin);return
+      }
+      if(e.source!==parent||e.origin!==location.origin||e.data!=='bb-demo-request'||busy)return
+      const a=accounts[index()]
+      if(dialog.open&&view!=='invite')return
+      if(dialog.open)close()
+      if(!['home','ranks','end'].includes(app.state.mode)){parent.postMessage({kind:'bb-demo-playing'},location.origin);return}
+      app.showFriends()
+      if(a){sendLocalInvite(a);refresh()}
+      else{pairRequest=true;show('create')}
+    })
+    window.addEventListener('online',()=>{states[index()].retry=0;states[index()].failures=0;tick()})
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
+    window.addEventListener('storage',ev=>{
+      for(let i=0;i<accounts.length;i++)if(ev.key===null||ev.key===own(i)){
+        accounts[i]=load(i);changed(i);states[i].last=0
+        if(i===index()&&dialog.open&&!busy)close()
+      }
+    })
+    handleLink()
+    tellDemo()
+    if(available){setInterval(tick,local?1000:1500);tick()}
+  }
+  return {available,mount,member,earned,board,refresh,summary,open:which=>show(which||'create'),modal:()=>!!dialog?.open}
+}
+
 const canvas=document.getElementById('game')
 const ctx=canvas.getContext('2d',{alpha:false})
 const keyName='beatburst.theme.v1'
 let prefs={}
 try{prefs=JSON.parse(localStorage.getItem(keyName))||{}}catch(_){}
 function webMixer(){
-  let ac,clips={},master,muted=!!prefs.muted,level=0,active=false,start=0,origin=0
+  let ac,clips={},master,channels={music:true,hit:true,power:true},level=0,active=false,start=0,origin=0
   let sources=[],notes=new Set(),ready=false,lastClock=-1
   const loopSeconds=40
   let tracks=null
@@ -3399,7 +4221,7 @@ function webMixer(){
     const AC=window.AudioContext||window.webkitAudioContext
     if(!AC)return
     ac=new AC()
-    master=ac.createGain();master.connect(ac.destination);master.gain.value=muted?0:1
+    master=ac.createGain();master.connect(ac.destination);master.gain.value=channels.music?1:0
     ac.resume()
     tracks.forEach(key=>decode(key,tracks))
     for(const key of ['hit0','hit1','hit2','hit3','power'])decode(key,null)
@@ -3450,21 +4272,28 @@ function webMixer(){
       lastClock=now
       if(Math.abs(now-origin+start-t)>.15)trigger(t)
     },
-    mute(b){muted=b;if(master)master.gain.value=b?0:1},
+    settings(flags){
+      channels={...flags}
+      if(master)master.gain.value=channels.music?1:0
+      notes.forEach(n=>{if(!channels[n.channel])try{n.stop()}catch(_){}})
+    },
     sfx(name){
-      if(!ac||!clips[name]||muted||notes.size>=12)return
+      const kind=name==='power'?'power':'hit'
+      if(!ac||!clips[name]||!channels[kind]||notes.size>=12)return
       const n=ac.createBufferSource(),g=ac.createGain()
+      n.channel=kind
       n.buffer=clips[name];g.gain.value=name==='power'?.72:.48
-      n.connect(g);g.connect(master)
+      n.connect(g);g.connect(ac.destination)
       n.onended=()=>notes.delete(n)
       notes.add(n);n.start()
     }
   }
 }
 const audio=webMixer()
+const friends=friendOptions()
 const app=modules['./core.js']({
   ...previewOptions(),
-  audio, data:prefs,exporter:exportOptions(),
+  audio, friends,data:prefs,exporter:exportOptions(),
   save:data=>localStorage.setItem(keyName,JSON.stringify(data)),
   saveClip:(id,c)=>localStorage.setItem(keyName+'.clip.'+id,JSON.stringify(c)),
   loadClip:id=>JSON.parse(localStorage.getItem(keyName+'.clip.'+id)),
@@ -3502,7 +4331,8 @@ function onPointer(e){
 for(const evt of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(evt,onPointer)
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('keydown',e=>{
-  if(e.altKey || e.ctrlKey || e.metaKey || ![' ','Enter','m','M','r','R','ArrowLeft','ArrowRight','Escape'].includes(e.key))return
+  if(friends.modal())return
+  if(e.altKey || e.ctrlKey || e.metaKey || ![' ','Enter','m','M','r','R','s','S','1','2','3','ArrowLeft','ArrowRight','Escape'].includes(e.key))return
   e.preventDefault()
   if(!e.repeat || e.key.startsWith('Arrow')){ audio.init();app.key(e.key) }
 })
@@ -3519,6 +4349,7 @@ function loop(now){
   requestAnimationFrame(loop)
 }
 size()
+friends.mount(app)
 requestAnimationFrame(loop)
 
 })()
